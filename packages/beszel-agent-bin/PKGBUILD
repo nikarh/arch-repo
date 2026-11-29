@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
 pkgname=beszel-agent-bin
-pkgver=0.21.1
+pkgver=0.21.2
 pkgrel=1
 pkgdesc="Beszel agent: system, container, SMART, GPU and systemd stats for a Beszel hub"
 arch=('x86_64' 'aarch64')
@@ -25,8 +25,8 @@ sha256sums=('0e0b56361282fb38d9530deea9ed46a4c73763cdf3fda36e526a3b70d0e68301'
             'fd1d82a23d2c94838c3a29d731f94577bafb94b502a679366ea09d30cea6c948'
             '734ecf93fe377a827ee5af7813e713cc17bb2f9f3a67fe4bad07652802e6a26c'
             'ef6e644e71d07d938a35303dca6a828404beea24ee615805a1340103e86d80ca')
-sha256sums_x86_64=('3b6ee592632ec03b9a43312e99a40203a7b3d83fe40dd0c25acda1eb915ea7c0')
-sha256sums_aarch64=('a6ea544976b9a74398ac88d5da5bb96813d9a2e353a37bbfdb6a903fa8ba1838')
+sha256sums_x86_64=('0359a4c3b9d800ba865b2be4081c7f0df8ba29a8c5c0ac76e72f490f28496909')
+sha256sums_aarch64=('4f5dcea27c3f9e2ba30218e7d7039f4df548ded1c470df9eefe00975722aad13')
 
 package() {
 	install -Dm755 "${srcdir}/beszel-agent" "${pkgdir}/usr/bin/beszel-agent"
