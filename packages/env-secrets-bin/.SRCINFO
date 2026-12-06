@@ -1,17 +1,18 @@
 pkgbase = env-secrets-bin
 	pkgdesc = A CLI tool to set env variables with secrets in shell from the secret-service
-	pkgver = 0.0.7
+	pkgver = 0.0.9
 	pkgrel = 1
 	url = https://github.com/nikarh/env-secrets
 	arch = x86_64
 	arch = aarch64
 	license = MIT
+	depends = glibc
 	optdepends = org.freedesktop.secrets: a running Secret Service provider, e.g. gnome-keyring or keepassxc
 	provides = env-secrets
 	conflicts = env-secrets
-	source_x86_64 = env-secrets-x86_64-unknown-linux-gnu-v0.0.7.tar.gz::https://github.com/nikarh/env-secrets/releases/download/v0.0.7/env-secrets-x86_64-unknown-linux-gnu-v0.0.7.tar.gz
-	sha256sums_x86_64 = 428a70bfddacbc5f1d1687a5627bff2b63054a75f64bc5a415f2f00c3d13112f
-	source_aarch64 = env-secrets-aarch64-unknown-linux-gnu-v0.0.7.tar.gz::https://github.com/nikarh/env-secrets/releases/download/v0.0.7/env-secrets-aarch64-unknown-linux-gnu-v0.0.7.tar.gz
-	sha256sums_aarch64 = ad7b4be922d3019953c768213f06a80ed5a43aee2827ca8b4e836b5bcc8ee515
+	source_x86_64 = env-secrets-0.0.9-x86_64.tar.gz::https://github.com/nikarh/env-secrets/releases/download/v0.0.9/env-secrets-x86_64-linux-gnu.tar.gz
+	sha256sums_x86_64 = dfdd25340f09e4b8a8d826222099c91beca19a3a33e93a9a920f9580ded192d6
+	source_aarch64 = env-secrets-0.0.9-aarch64.tar.gz::https://github.com/nikarh/env-secrets/releases/download/v0.0.9/env-secrets-aarch64-linux-gnu.tar.gz
+	sha256sums_aarch64 = e251f03353768e33344d677d2b3410b9bc0d4c1d173a905f9e944da952dfd84c
 
 pkgname = env-secrets-bin
