@@ -287,10 +287,27 @@ builder_script_prefix="${builder_script%%MAKEPKG_CONFIG_SETUP_PLACEHOLDER*}"
 builder_script_suffix="${builder_script#*MAKEPKG_CONFIG_SETUP_PLACEHOLDER}"
 builder_script="${builder_script_prefix}${makepkg_config_setup}${builder_script_suffix}"
 
+container_engine=""
 if command -v docker >/dev/null 2>&1; then
+  container_engine=docker
+elif command -v podman >/dev/null 2>&1; then
+  container_engine=podman
+fi
+
+if [[ -n "$container_engine" ]]; then
   docker_args=(
     run --rm
     --platform "$docker_platform"
+  )
+  # Rootless podman maps the host user to root in the container, so the build user
+  # (the owner of /src) would be root, which makepkg refuses. keep-id keeps the host
+  # uid inside (without the home-less passwd entry podman would add for it, so the
+  # script creates its builder user); root still runs pacman. Also covers docker as
+  # an alias of podman.
+  if "$container_engine" --version 2>/dev/null | grep -qi podman; then
+    docker_args+=(--userns=keep-id --user 0:0 --passwd=false)
+  fi
+  docker_args+=(
     -e IN_DOCKER=1
     -e MODE="$mode"
     -e SRC_DIR=/src
@@ -305,18 +322,18 @@ if command -v docker >/dev/null 2>&1; then
   if [[ -n "$shared_artifact_dir" ]]; then
     docker_args+=(-e SHARED_ARTIFACT_DIR=/shared-artifacts -v "$shared_artifact_dir:/shared-artifacts")
   fi
-  docker "${docker_args[@]}" "$docker_image" /bin/bash -lc "$builder_script"
+  "$container_engine" "${docker_args[@]}" "$docker_image" /bin/bash -lc "$builder_script"
   exit 0
 fi
 
-# Local fallback for environments without Docker (used for local validation only).
+# Local fallback for environments without Docker or Podman (used for local validation only).
 if [[ "$arch" != "x86_64" ]]; then
-  echo "docker not found and local fallback only supports x86_64" >&2
+  echo "docker/podman not found and local fallback only supports x86_64" >&2
   exit 1
 fi
 
 if ! command -v pacman >/dev/null 2>&1; then
-  echo "docker not found and pacman unavailable for local fallback" >&2
+  echo "docker/podman not found and pacman unavailable for local fallback" >&2
   exit 1
 fi
 
