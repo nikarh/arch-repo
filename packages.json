@@ -102,6 +102,7 @@
     "pw-sinksource-status",
     "shikane",
     "sway-nvidia-session",
+    "wayfreeze",
     {
       "id": "waybar",
       "arches": [
