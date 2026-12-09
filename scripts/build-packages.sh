@@ -212,7 +212,7 @@ expand_selected_packages() {
       ($selected[0] // []) as $selected
       | ($deps[0] // []) as $deps
       | .id as $id
-      | select(($selected | index($id) | not) and (((.pkgnames + .provides) | map(select($deps | index(.))) | length) > 0))
+      | select(($selected | index($id) | not) and any((.pkgnames + .provides)[]; . as $name | $deps | index($name)))
       | .id
       ' "$package_metadata_file" | sort -u > "$new_ids_file"
 

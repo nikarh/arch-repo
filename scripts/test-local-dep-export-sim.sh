@@ -8,6 +8,7 @@ trap 'rm -rf "$tmp_root"' EXIT
 dep_a_root="$tmp_root/dep-a"
 dep_b_root="$tmp_root/dep-b"
 pkg_root="$tmp_root/rootpkg"
+unrelated_root="$tmp_root/unrelated"
 out_root="$tmp_root/out"
 config_file="$tmp_root/packages.json"
 
@@ -15,6 +16,7 @@ mkdir -p \
   "$dep_a_root/.codex-artifacts" \
   "$dep_b_root/.codex-artifacts" \
   "$pkg_root/.codex-artifacts" \
+  "$unrelated_root/.codex-artifacts" \
   "$out_root"
 
 cat > "$config_file" <<JSON
@@ -34,6 +36,10 @@ cat > "$config_file" <<JSON
     {
       "id": "rootpkg",
       "path": "$pkg_root"
+    },
+    {
+      "id": "unrelated",
+      "path": "$unrelated_root"
     }
   ]
 }
@@ -73,6 +79,19 @@ rootpkg-1-1-any.pkg.tar.zst
 EOF_PACKAGES
 
 touch "$pkg_root/.codex-artifacts/rootpkg-1-1-any.pkg.tar.zst"
+
+# Not a dependency of rootpkg: a filtered build must leave it out.
+cat > "$unrelated_root/.codex-srcinfo" <<'EOF_SRCINFO'
+pkgbase = unrelated
+  pkgname = unrelated
+  depends = glibc
+EOF_SRCINFO
+
+cat > "$unrelated_root/.codex-packagelist" <<'EOF_PACKAGES'
+unrelated-1-1-any.pkg.tar.zst
+EOF_PACKAGES
+
+touch "$unrelated_root/.codex-artifacts/unrelated-1-1-any.pkg.tar.zst"
 
 (
   cd "$repo_root"
