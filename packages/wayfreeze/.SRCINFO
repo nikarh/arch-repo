@@ -1,0 +1,16 @@
+pkgbase = wayfreeze
+	pkgdesc = Tool to freeze the screen of a Wayland compositor
+	pkgver = 0.2.1
+	pkgrel = 1
+	url = https://github.com/Jappie3/wayfreeze
+	arch = x86_64
+	license = AGPL-3.0-only
+	makedepends = cargo
+	depends = glibc
+	depends = libgcc
+	depends = libxkbcommon
+	depends = wayland
+	source = wayfreeze-0.2.1.tar.gz::https://github.com/Jappie3/wayfreeze/archive/refs/tags/0.2.1.tar.gz
+	b2sums = d9a1e255758cca00510950690d483db01630c1ef42a718a537ffaee7180e0dc9835a1cc8c010e5a5ffac5fd7eea1beb7f3f86579871fe71d7d9e26c58dfeacd7
+
+pkgname = wayfreeze
