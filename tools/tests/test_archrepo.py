@@ -194,10 +194,7 @@ class FakeGitHub:
         return sorted(a["name"] for a in self.releases[tag]["assets"])
 
 
-@unittest.skipUnless(__import__("shutil").which("repo-add"), "needs pacman's repo-add")
-class PublishTest(unittest.TestCase):
-    """publish() end to end against a fake GitHub, with real repo-add."""
-
+class PackageFiles:
     def pkg(self, dist: Path, name: str, version: str) -> Path:
         import subprocess
         import tarfile
@@ -210,6 +207,11 @@ class PublishTest(unittest.TestCase):
         out = dist / f"{name}-{version.replace(':', '.')}-any.pkg.tar.zst"
         subprocess.run(["zstd", "-q", "-f", str(tar), "-o", str(out)], check=True)
         return out
+
+
+@unittest.skipUnless(__import__("shutil").which("repo-add"), "needs pacman's repo-add")
+class PublishTest(PackageFiles, unittest.TestCase):
+    """publish() end to end against a fake GitHub, with real repo-add."""
 
     def test_publish_add_replace_and_cleanup(self):
         import subprocess
@@ -242,3 +244,58 @@ class PublishTest(unittest.TestCase):
 
             publish.remove(gh, None, "t", ["x86_64"], ["w"], dry_run=False)
             self.assertNotIn("w-1.4.0-1-any.pkg.tar.zst", gh.names("repo-x86_64"))
+
+
+@unittest.skipUnless(__import__("shutil").which("repo-add") and __import__("shutil").which("gpg"),
+                     "needs repo-add and gpg")
+class SignedPublishTest(PackageFiles, unittest.TestCase):
+    """With the GPG secrets set, packages and the database get .sig files
+    pacman verifies, and armored signatures from earlier versions go."""
+
+    def test_signatures(self):
+        import base64
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "gnupg"
+            home.mkdir(mode=0o700)
+            env = {**os.environ, "GNUPGHOME": str(home)}
+            subprocess.run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Test <t@example.com>",
+                            "ed25519", "sign", "never"], env=env, check=True, capture_output=True)
+            key = subprocess.run(["gpg", "--batch", "--export-secret-keys", "--armor"], env=env,
+                                 check=True, capture_output=True).stdout
+            fpr = subprocess.run(["gpg", "--batch", "--with-colons", "--list-keys"], env=env, check=True,
+                                 capture_output=True, text=True).stdout.split("fpr:::::::::")[1].split(":")[0]
+
+            gh = FakeGitHub()
+            rel = gh.ensure_release("repo-x86_64", "", "")
+            legacy = Path(tmp) / "t.db.asc"
+            legacy.write_text("old")
+            gh.upload(rel, legacy, "t.db.asc", {})
+
+            dist = Path(tmp) / "dist"
+            dist.mkdir()
+            self.pkg(dist, "a", "1-1")
+            saved = {k: os.environ.get(k) for k in ("GPG_PRIVATE_KEY_B64", "GPG_KEY_ID", "GPG_PASSPHRASE")}
+            os.environ.update(GPG_PRIVATE_KEY_B64=base64.b64encode(key).decode(), GPG_KEY_ID=fpr, GPG_PASSPHRASE="")
+            try:
+                publish.publish(gh, None, "t", "x86_64", dist, lambda n: False, dry_run=False, reindex=False)
+            finally:
+                for k, v in saved.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
+            names = gh.names("repo-x86_64")
+            for asset in ["a-1-1-any.pkg.tar.zst", "t.db", "t.db.tar.gz", "t.files", "t.files.tar.gz"]:
+                self.assertIn(f"{asset}.sig", names)
+            self.assertNotIn("t.db.asc", names)
+
+            blobs = {a["name"]: gh.blobs[a["id"]] for a in gh.releases["repo-x86_64"]["assets"]}
+            for name in ("t.db", "a-1-1-any.pkg.tar.zst"):
+                (Path(tmp) / name).write_bytes(blobs[name])
+                (Path(tmp) / f"{name}.sig").write_bytes(blobs[f"{name}.sig"])
+                subprocess.run(["gpg", "--batch", "--verify", str(Path(tmp) / f"{name}.sig"), str(Path(tmp) / name)],
+                               env=env, check=True, capture_output=True)
+            subprocess.run(["gpgconf", "--kill", "all"], env=env, capture_output=True)

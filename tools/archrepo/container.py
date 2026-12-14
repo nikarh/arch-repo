@@ -19,12 +19,12 @@ BASE_IMAGES = {
 
 # The base image plus what every build needs. The build still runs
 # pacman -Syu first, so an older cached image only costs a longer update.
-_CONTAINERFILE = """\
-FROM {base}
-RUN grep -qx DisableSandbox /etc/pacman.conf || sed -i '/^\\[options\\]/a DisableSandbox' /etc/pacman.conf; \\
-    pacman -Syu --noconfirm --needed archlinux-keyring \\
- && pacman -S --noconfirm --needed base-devel git sudo gnupg \\
- && pacman -Scc --noconfirm
+_SETUP = """\
+set -e
+grep -qx DisableSandbox /etc/pacman.conf || sed -i '/^\\[options\\]/a DisableSandbox' /etc/pacman.conf
+pacman -Syu --noconfirm --needed --noprogressbar archlinux-keyring
+pacman -S --noconfirm --needed --noprogressbar base-devel git sudo gnupg
+pacman -Scc --noconfirm
 """
 
 IMAGE_MAX_AGE = 24 * 3600
@@ -68,14 +68,18 @@ class Engine:
         if not refresh and created is not None and time.time() - created < IMAGE_MAX_AGE:
             return tag
         print(f"==> building {tag} from {base}", file=log or None, flush=True)
-        r = subprocess.run(
-            [self.command, "build", "--pull", "--network=host", "--platform", platform, "-t", tag, "-f", "-", "."],
-            input=_CONTAINERFILE.format(base=base), text=True,
-            stdout=log, stderr=subprocess.STDOUT if log else None,
-            cwd=Path(os.environ.get("TMPDIR", "/tmp")),
-        )
-        if r.returncode != 0:
-            raise ContainerError(f"building {tag} failed")
+        # run + commit rather than `build`: a build mounts /etc/hosts read-only,
+        # and upgrading an older base image's filesystem package writes it.
+        out = {"stdout": log, "stderr": subprocess.STDOUT} if log else {}
+        name = f"archrepo-setup-{arch}-{os.getpid()}"
+        try:
+            for step in (["pull", "--platform", platform, base],
+                         ["run", "--name", name, "--platform", platform, base, "bash", "-c", _SETUP],
+                         ["commit", name, tag]):
+                if subprocess.run([self.command, *step], **out).returncode != 0:
+                    raise ContainerError(f"building {tag} failed at: {self.command} {step[0]}")
+        finally:
+            subprocess.run([self.command, "rm", "-f", name], capture_output=True)
         return tag
 
     def run_args(self, arch: str, image: str, *, mounts: dict[Path, str], env: dict[str, str],
@@ -83,9 +87,7 @@ class Engine:
         """`run` arguments. as_host_user runs the command with the host user's
         uid; otherwise it runs as root, and files it writes in a mount still
         belong to the host user under rootless Podman."""
-        # Host networking: builds need no network isolation, and rootless
-        # Podman's userspace networking (pasta) is slow for large sources.
-        args = [self.command, "run", "--rm", "--network=host", "--platform", BASE_IMAGES[arch][0]]
+        args = [self.command, "run", "--rm", "--platform", BASE_IMAGES[arch][0]]
         if self.podman:
             # Rootless Podman maps the host user to root in the container;
             # keep-id keeps the host uid instead, so a build user can own /work.

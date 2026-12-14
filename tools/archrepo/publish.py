@@ -101,14 +101,12 @@ class Signer:
             return None
         return Signer(key, key_id, os.environ.get("GPG_PASSPHRASE", ""), home)
 
-    def sign(self, path: Path, *, armor: bool = False) -> Path:
-        args = ["gpg", "--batch", "--yes", "--pinentry-mode", "loopback",
-                "--passphrase-fd", "0", "--local-user", self.key_id, "--detach-sign"]
-        if armor:
-            args.append("--armor")
-        subprocess.run([*args, str(path)], input=self.passphrase.encode(), env=self.env,
-                       check=True, capture_output=True)
-        return path.with_name(path.name + (".asc" if armor else ".sig"))
+    def sign(self, path: Path) -> Path:
+        """A binary detached signature, path.sig."""
+        subprocess.run(["gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
+                        "--local-user", self.key_id, "--detach-sign", str(path)],
+                       input=self.passphrase.encode(), env=self.env, check=True, capture_output=True)
+        return path.with_name(path.name + ".sig")
 
 
 def repo_tool(engine: Engine | None, tool: str, directory: Path, args: list[str]) -> None:
@@ -167,11 +165,17 @@ def _write_db_copies(repo: Path, name: str) -> None:
 
 
 def _upload_db(rel: Release, repo: Path, name: str, signer: Signer | None) -> None:
+    """Upload the database. pacman checks <name>.db.sig, a binary detached
+    signature, when the database is signed."""
     _write_db_copies(repo, name)
     for asset in db_assets(name):
         rel.upload(repo / asset)
         if signer:
-            rel.upload(signer.sign(repo / asset, armor=True))
+            rel.upload(signer.sign(repo / asset))
+        elif f"{asset}.sig" in rel.assets:
+            rel.delete(f"{asset}.sig")  # a signature of the previous database would fail to verify
+        if f"{asset}.asc" in rel.assets:
+            rel.delete(f"{asset}.asc")  # armored signatures earlier versions uploaded; pacman ignores them
 
 
 def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: Path,

@@ -48,14 +48,30 @@ mkdir -p /etc/makepkg.conf.d
 } > /etc/makepkg.conf.d/zz-archrepo.conf
 
 cd /work
+as_user() { sudo -u "$user" -H "$@"; }
 makepkg_env=(PKGDEST=/out)
 [[ ! -d /srcdest ]] || makepkg_env+=(SRCDEST=/srcdest)
-mkpkg() { sudo -u "$user" env "${makepkg_env[@]}" makepkg --noprogressbar "$@"; }
+mkpkg() { as_user env "${makepkg_env[@]}" makepkg --noprogressbar "$@"; }
+
+# makepkg verifies signed sources against validpgpkeys, so the build user's
+# keyring needs those keys: from the recipe's keys/pgp/ when it ships them,
+# otherwise from a keyserver.
+mapfile -t pgpkeys < <(sed -n 's/^[[:space:]]*validpgpkeys = //p' .SRCINFO)
+if (( ${#pgpkeys[@]} )); then
+  echo "==> importing validpgpkeys: ${pgpkeys[*]}"
+  for f in keys/pgp/*.asc; do as_user gpg --batch --quiet --import "$f"; done
+  for key in "${pgpkeys[@]}"; do
+    as_user gpg --batch --list-keys "$key" >/dev/null 2>&1 && continue
+    for server in hkps://keyserver.ubuntu.com hkps://keys.openpgp.org; do
+      as_user gpg --batch --keyserver "$server" --recv-keys "$key" && break
+    done
+  done
+fi
 
 if [[ -f /published ]]; then
   if grep -Eq '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' PKGBUILD; then
     echo "==> fetching sources to resolve pkgver()"
-    mkpkg --nobuild --nodeps --noprepare --skippgpcheck
+    mkpkg --nobuild --nodeps --noprepare
   fi
   all=1
   while read -r file; do
@@ -69,5 +85,4 @@ if [[ -f /published ]]; then
 fi
 
 echo "==> makepkg"
-# --skippgpcheck: validpgpkeys are not imported, checksums are still verified.
-mkpkg --syncdeps --noconfirm --force --cleanbuild --skippgpcheck
+mkpkg --syncdeps --noconfirm --force --cleanbuild

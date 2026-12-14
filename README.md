@@ -64,6 +64,8 @@ How a build is decided:
 - Selecting packages adds their local dependencies (matched by `pkgname` and `provides` in `.SRCINFO`);
   a dependency the release already has is installed from it rather than rebuilt.
 - A build whose files differ from what `.SRCINFO` says fails: a stale `.SRCINFO` would break the release check.
+- Signed sources are verified: a recipe's `validpgpkeys` are imported from its `keys/pgp/*.asc`, or else from
+  keyserver.ubuntu.com or keys.openpgp.org, before `makepkg` runs.
 
 Parallelism: the packages to build split into units, each a package plus the local dependencies built with it.
 Units are independent. CI runs one job per unit (`plan --format matrix`) on its own runner; locally, `-j N` runs
@@ -72,8 +74,9 @@ downloaded sources are kept in `~/.cache/archrepo/sources/`.
 
 Building the other architecture locally runs under qemu (`qemu-user-static-binfmt`).
 
-Publishing adds the new files to the release's existing database with `repo-add`, signs them when the GPG secrets
-are set, and records every package's version and sha256 in the release's `state.json`. A version already published
+Publishing adds the new files to the release's existing database with `repo-add` and records every package's
+version and sha256 in the release's `state.json`. With the GPG secrets set, every package and the database get a
+detached `.sig`, which pacman verifies (`nikarh.db.sig` included). A version already published
 is never replaced: a rebuild needs a new `pkgrel`.
 
 ### `packages.json`
