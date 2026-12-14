@@ -128,6 +128,7 @@ class Builder:
                 log.write(line)
                 if stream:
                     sys.stdout.write(line)
+                    sys.stdout.flush()  # CI timestamps each line as it arrives
             return proc.wait()
 
     def _check_srcinfo(self, node: Node, built: list[str]) -> str | None:
