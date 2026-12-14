@@ -37,8 +37,6 @@ archrepo validate --srcinfo        # check packages.toml and the recipes
   `max_jobs`).
 - `Remove Packages From Repo Releases`: takes packages out of the releases.
 - `CI`: validates `packages.toml` and the recipes.
-- Dependabot PRs are merged once their checks pass. If GitHub refuses `GITHUB_TOKEN` for one touching workflow files,
-  add a fine-grained PAT (Contents, Pull requests and Workflows write) as the `DEPENDABOT_MERGE_TOKEN` secret.
 
 ## License
 
