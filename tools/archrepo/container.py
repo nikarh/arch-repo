@@ -94,7 +94,7 @@ class Engine:
         elif as_host_user:
             args += ["--user", f"{os.getuid()}:{os.getgid()}"]
         for host, target in mounts.items():
-            args += ["-v", f"{host}:{target}"]
+            args += ["-v", f"{host.resolve()}:{target}"]  # a relative path would name a volume
         for key, value in env.items():
             args += ["-e", f"{key}={value}"]
         return args + [image]

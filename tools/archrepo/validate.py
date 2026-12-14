@@ -64,7 +64,7 @@ getent passwd "$uid" >/dev/null || useradd -m -u "$uid" builder
 user=$(getent passwd "$uid" | cut -d: -f1)
 for d in "$@"; do
   echo "=== $d"
-  ( cd "/packages/$d" && sudo -u "$user" makepkg --printsrcinfo )
+  ( cd "/packages/$d" && sudo -u "$user" env BUILDDIR=/tmp PKGDEST=/tmp SRCDEST=/tmp SRCPKGDEST=/tmp LOGDEST=/tmp makepkg --printsrcinfo )
 done
 """
 
