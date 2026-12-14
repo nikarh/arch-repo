@@ -162,7 +162,7 @@ def _keep_only_latest(cfg: Config, arch: str):
 
     def lookup(pkgname: str) -> bool:
         if pkgname not in owner:
-            raise SystemExit(f"{pkgname}: no package in packages.json builds it for {arch}")
+            raise SystemExit(f"{pkgname}: no package in packages.toml builds it for {arch}")
         return owner[pkgname]
     return lookup
 
@@ -198,7 +198,7 @@ def cmd_validate(args: argparse.Namespace, cfg: Config) -> int:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="archrepo", description=__doc__)
-    p.add_argument("--config", type=Path, help="packages.json (default: the repo's)")
+    p.add_argument("--config", type=Path, help="packages.toml (default: the repo's)")
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     def selection(sp: argparse.ArgumentParser, arch_help: str) -> None:
@@ -212,7 +212,7 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--no-release-check", action="store_true",
                         help="do not ask GitHub what is published: build everything selected")
 
-    sp = sub.add_parser("validate", help="check packages.json and the recipes")
+    sp = sub.add_parser("validate", help="check packages.toml and the recipes")
     sp.add_argument("--srcinfo", action="store_true", help="also check every .SRCINFO is up to date (slow)")
     sp.add_argument("--engine", help="docker or podman (default: whichever is installed)")
     sp.set_defaults(func=cmd_validate)

@@ -1,8 +1,8 @@
-"""packages.json: the repository name, its architectures and the packages to build."""
+"""packages.toml: the repository name, its architectures and the packages to build."""
 
 from __future__ import annotations
 
-import json
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,7 +10,6 @@ ARCHES = ("x86_64", "aarch64")
 
 _REPO_KEYS = {"name", "arches"}
 _PACKAGE_KEYS = {
-    "id",
     "path",
     "arches",
     "keep_only_latest",
@@ -69,19 +68,18 @@ def _str_list(value: object, where: str) -> tuple[str, ...]:
 
 
 def load(root: Path, file: Path | None = None) -> Config:
-    path = file or root / "packages.json"
+    path = file or root / "packages.toml"
     try:
-        data = json.loads(path.read_text())
+        data = tomllib.loads(path.read_text())
     except FileNotFoundError:
         raise ConfigError(f"missing {path}") from None
-    except json.JSONDecodeError as e:
+    except tomllib.TOMLDecodeError as e:  # also a package listed twice
         raise ConfigError(f"{path}: {e}") from None
 
-    _expect(isinstance(data, dict), f"{path}: top level must be an object")
-    _expect(set(data) <= {"repo", "packages"}, f"{path}: unknown keys {set(data) - {'repo', 'packages'}}")
+    _expect(set(data) <= {"repo", "packages"}, f"{path}: unknown keys {sorted(set(data) - {'repo', 'packages'})}")
 
     repo = data.get("repo")
-    _expect(isinstance(repo, dict), "repo must be an object")
+    _expect(isinstance(repo, dict), "[repo] is missing")
     unknown = set(repo) - _REPO_KEYS
     _expect(not unknown, f"repo: unknown keys {sorted(unknown)}")
     name = repo.get("name")
@@ -89,20 +87,13 @@ def load(root: Path, file: Path | None = None) -> Config:
     default_arches = _str_list(repo.get("arches", ["x86_64"]), "repo.arches")
 
     entries = data.get("packages")
-    _expect(isinstance(entries, list), "packages must be a list")
+    _expect(isinstance(entries, dict), "[packages] is missing")
 
     packages: list[Package] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if isinstance(entry, str):
-            entry = {"id": entry}
-        _expect(isinstance(entry, dict), f"package entries must be strings or objects: {entry!r}")
-        pid = entry.get("id")
-        _expect(isinstance(pid, str) and pid != "", f"package entry without id: {entry!r}")
+    for pid, entry in entries.items():
+        _expect(isinstance(entry, dict), f"{pid}: must be a table of options, {{}} for none")
         unknown = set(entry) - _PACKAGE_KEYS
         _expect(not unknown, f"{pid}: unknown keys {sorted(unknown)}")
-        _expect(pid not in seen, f"{pid}: listed twice")
-        seen.add(pid)
 
         arches = _str_list(entry.get("arches", list(default_arches)), f"{pid}.arches")
         bad = set(arches) - set(ARCHES)

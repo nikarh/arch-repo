@@ -18,8 +18,17 @@ pkgname = {name}
 """
 
 
+def toml_config(entries: list[dict]) -> str:
+    """packages.toml for package entries {"id": ..., options...}."""
+    lines = ['[repo]\nname = "t"\n\n[packages]']
+    for entry in entries:
+        opts = {k: v for k, v in entry.items() if k != "id"}
+        lines.append(f'"{entry["id"]}" = {{ {", ".join(f"{k} = {json.dumps(v)}" for k, v in opts.items())} }}')
+    return "\n".join(lines) + "\n"
+
+
 class Repo:
-    """A throwaway repo: packages.json plus recipes."""
+    """A throwaway repo: packages.toml plus recipes."""
 
     def __init__(self, packages: dict[str, dict]):
         self.tmp = tempfile.TemporaryDirectory()
@@ -35,8 +44,8 @@ class Repo:
             extra += [f"\tprovides = {p}" for p in spec.get("provides", [])]
             extra += [f"\tsource = {src}" for src in spec.get("source", [])]
             (d / ".SRCINFO").write_text(SRCINFO.format(name=name, ver=spec.get("ver", "1"), extra="\n".join(extra)))
-            entries.append(spec.get("entry", name))
-        (self.root / "packages.json").write_text(json.dumps({"repo": {"name": "t"}, "packages": entries}))
+            entries.append(spec.get("entry", {"id": name}))
+        (self.root / "packages.toml").write_text(toml_config(entries))
         self.config = config.load(self.root)
 
     def plan(self, requested=None, published=None, **kw):
@@ -289,9 +298,28 @@ class ConfigTest(unittest.TestCase):
     def test_unknown_key(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "packages.json").write_text(json.dumps({"repo": {"name": "t"}, "packages": [{"id": "a", "typo": 1}]}))
+            (root / "packages.toml").write_text(toml_config([{"id": "a", "typo": 1}]))
             with self.assertRaisesRegex(config.ConfigError, "unknown keys"):
                 config.load(root)
+
+    def test_listed_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "packages.toml").write_text(toml_config([{"id": "a"}, {"id": "a"}]))
+            with self.assertRaises(config.ConfigError):
+                config.load(root)
+
+    def test_options(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "packages.toml").write_text(
+                '[repo]\nname = "t"\narches = ["x86_64"]\n\n[packages]\nplain = {}\n'
+                '"with.dot" = { heavy = true, arches = ["x86_64", "aarch64"] }  # comment\n')
+            cfg = config.load(root)
+            self.assertEqual([p.id for p in cfg.packages], ["plain", "with.dot"])
+            self.assertTrue(cfg.package("with.dot").heavy)
+            self.assertEqual(cfg.package("with.dot").arches, ("x86_64", "aarch64"))
+            self.assertEqual(cfg.package("plain").path, root / "packages/plain")
 
 
 if __name__ == "__main__":

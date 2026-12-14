@@ -36,7 +36,7 @@ sudo pacman-key --lsign-key BA62FFDA500B760F
 ## Use it as a template to have your own Archlinux Repository
 
 1. Fork or clone this repository.
-2. Edit `packages.json`, and replace the recipes in `packages/` with yours.
+2. Edit `packages.toml`, and replace the recipes in `packages/` with yours.
 3. Enable GitHub Actions in your repo.
 4. Run the `Build and Publish Pacman Repo` workflow once.
 5. Add your own repo URL in `pacman.conf`.
@@ -51,7 +51,7 @@ Docker or Podman; every package builds in a clean Arch container.
 ./archrepo build -j 4                # build that, four packages at once, into dist/<arch>/
 ./archrepo build --force cursor      # build cursor even though its version is published
 ./archrepo build --no-deps sunshine  # local dependencies come from the published repo instead
-./archrepo validate --srcinfo        # packages.json, the recipes, and stale .SRCINFO files
+./archrepo validate --srcinfo        # packages.toml, the recipes, and stale .SRCINFO files
 ./archrepo publish --dry-run         # what publishing dist/ would upload and delete
 ./archrepo remove foo bar            # take packages out of every release and its database
 ```
@@ -84,22 +84,23 @@ detached `.sig`, which pacman verifies (`nikarh.db.sig` included). A version alr
 is not replaced unless `publish --replace` is given; machines that have it installed keep their copy (pacman sees no
 new version), so a rebuild meant to reach them needs a new `pkgrel`.
 
-### `packages.json`
+### `packages.toml`
 
-```json
-{
-  "repo": { "name": "nikarh", "arches": ["x86_64"] },
-  "packages": [
-    "joystickwake",
-    { "id": "openscad-git", "keep_only_latest": true },
-    { "id": "downgrade", "arches": ["x86_64", "aarch64"] }
-  ]
-}
+```toml
+[repo]
+name = "nikarh"
+arches = ["x86_64"]
+
+[packages]
+joystickwake = {}
+openscad-git = { keep_only_latest = true, heavy = true }  # comments are fine
+downgrade = { arches = ["x86_64", "aarch64"] }
+"openssl-1.0" = {}  # a name with a dot is quoted
 ```
 
 - `repo.name`: the pacman repo name (`<name>.db`); `repo.arches`: architectures a package builds for by default
   (`x86_64`, `aarch64`).
-- A package is its id (the recipe is `packages/<id>`), or an object with `id` and any of:
+- Every package is a key of `[packages]` (the recipe is `packages/<id>`), with a table of options, `{}` for none:
   - `arches`: overrides `repo.arches`. A package whose PKGBUILD `arch=()` excludes an architecture is skipped there.
   - `path`: the recipe directory, instead of `packages/<id>`.
   - `keep_only_latest`: publishing a new version deletes the older files of the package from the release.

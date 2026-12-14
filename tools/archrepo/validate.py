@@ -1,4 +1,4 @@
-"""Checks on packages.json and the recipes, run in CI on every push."""
+"""Checks on packages.toml and the recipes, run in CI on every push."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def check(config: Config) -> list[str]:
     listed = {p.path.resolve() for p in config.packages}
     for d in sorted((config.root / "packages").iterdir()):
         if d.is_dir() and d.resolve() not in listed:
-            errors.append(f"{d.relative_to(config.root)}: not listed in packages.json")
+            errors.append(f"{d.relative_to(config.root)}: not listed in packages.toml")
 
     for package in config.packages:
         where = package.path.relative_to(config.root)

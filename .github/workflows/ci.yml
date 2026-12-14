@@ -23,5 +23,5 @@ jobs:
       - name: Unit tests
         run: python3 -m unittest discover -s tools/tests -v
 
-      - name: Validate packages.json and recipes, .SRCINFO files included
+      - name: Validate packages.toml and recipes, .SRCINFO files included
         run: ./archrepo validate --srcinfo
