@@ -110,7 +110,7 @@ is never replaced: a rebuild needs a new `pkgrel`.
 
 - `Build and Publish Pacman Repo`, nightly and by hand: plan, spread the build units over at most `max_jobs` jobs
   (input, else the `MAX_BUILD_JOBS` repository variable, else 10), then publish everything that built (also when some
-  units failed). By hand it also takes `packages`, `force` and `publish`. Each job keeps a compiler cache (ccache) in
+  units failed). By hand it also takes `packages`, `force` and `publish` (off: the publish job is a dry run). Each job keeps a compiler cache (ccache) in
   the Actions cache; a unit lands in the same job every run, so its cache follows it.
 - `Remove Packages From Repo Releases`: runs `./archrepo remove`.
 - `CI`: unit tests (`tools/tests`) and `./archrepo validate --srcinfo` on every push and pull request.

@@ -115,11 +115,12 @@ jobs:
           path: dist/logs/
           if-no-files-found: ignore
 
-  # Publishes whatever built, also when some units failed.
+  # Publishes whatever built, also when some units failed; with publish
+  # off, shows what it would change.
   publish:
     name: Publish
     needs: [plan, build]
-    if: ${{ always() && needs.plan.result == 'success' && needs.build.result != 'skipped' && needs.build.result != 'cancelled' && (github.event_name == 'schedule' || inputs.publish) }}
+    if: ${{ always() && needs.plan.result == 'success' && needs.build.result != 'skipped' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -150,4 +151,7 @@ jobs:
           GPG_PRIVATE_KEY_B64: ${{ secrets.PACMAN_GPG_PRIVATE_KEY_B64 }}
           GPG_KEY_ID: ${{ secrets.PACMAN_GPG_KEY_ID }}
           GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
-        run: ./archrepo publish
+          DRY_RUN: ${{ (github.event_name == 'schedule' || inputs.publish) && '' || '--dry-run' }}
+        run: |
+          # shellcheck disable=SC2086 # empty when publishing
+          ./archrepo publish $DRY_RUN

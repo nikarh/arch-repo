@@ -47,6 +47,7 @@ class Decision:
     upload: list[Path] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)  # human-readable lines
     delete: set[str] = field(default_factory=set)  # asset names
+    recorded: list[str] = field(default_factory=list)  # pkgnames whose source commits are newly recorded
     state: dict = field(default_factory=dict)
 
 
@@ -87,6 +88,7 @@ def decide(files: list[Path], state: dict, assets: set[str],
         entry = packages.get(f.pkgname) if f else None
         if entry and srcinfo.asset_name(entry["version"]) == f.version and entry.get("commits") != commits:
             packages[f.pkgname] = {**entry, "commits": commits}
+            d.recorded.append(f.pkgname)
     d.state = {**state, "packages": dict(sorted(packages.items()))}
     return d
 
@@ -216,8 +218,8 @@ def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: 
         if dry_run:
             for p in decision.upload:
                 print(f"  would upload {p.name}")
-            if state_changed:
-                print("  would update state.json")
+            for name in decision.recorded:
+                print(f"  would record source commits of {name}")
             for n in sorted(decision.delete):
                 print(f"  would delete {n}")
             if reindex:
@@ -261,6 +263,7 @@ def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: 
                 if name in rel.assets:
                     rel.delete(name)
         elif state_changed:  # only newly recorded source commits
+            print(f"  record source commits of {', '.join(decision.recorded)}")
             state_file = tmp / "state.out.json"
             state_file.write_text(json.dumps(decision.state, indent=2) + "\n")
             rel.upload(state_file, "state.json")
