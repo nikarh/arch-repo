@@ -298,12 +298,13 @@ class FakeGitHub:
 
 
 class PackageFiles:
-    def pkg(self, dist: Path, name: str, version: str) -> Path:
+    def pkg(self, dist: Path, name: str, version: str, builddate: int = 0) -> Path:
         import subprocess
         import tarfile
-        root = dist.parent / f"pkgroot-{name}-{version}"
+        root = dist.parent / f"pkgroot-{name}-{version}-{builddate}"
         root.mkdir()
-        (root / ".PKGINFO").write_text(f"pkgname = {name}\npkgver = {version}\narch = any\nsize = 0\n")
+        (root / ".PKGINFO").write_text(
+            f"pkgname = {name}\npkgver = {version}\narch = any\nsize = 0\nbuilddate = {builddate}\n")
         tar = root.parent / f"{name}.tar"
         with tarfile.open(tar, "w") as t:
             t.add(root / ".PKGINFO", ".PKGINFO")
@@ -347,6 +348,30 @@ class PublishTest(PackageFiles, unittest.TestCase):
 
             publish.remove(gh, None, "t", ["x86_64"], ["w"], dry_run=False)
             self.assertNotIn("w-1.4.0-1-any.pkg.tar.zst", gh.names("repo-x86_64"))
+
+    def test_replace_same_version(self):
+        import subprocess
+        gh = FakeGitHub()
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "dist"
+            dist.mkdir()
+            first = self.pkg(dist, "a", "1-1")
+            publish.publish(gh, None, "t", "x86_64", dist, lambda n: False, dry_run=False, reindex=False)
+            first.unlink()
+            rebuilt = self.pkg(dist, "a", "1-1", builddate=1)  # same version, different bytes
+
+            def asset(name):
+                rel = gh.releases["repo-x86_64"]
+                return gh.blobs[next(x for x in rel["assets"] if x["name"] == name)["id"]]
+            publish.publish(gh, None, "t", "x86_64", dist, lambda n: False, dry_run=False, reindex=False)
+            self.assertNotEqual(asset(rebuilt.name), rebuilt.read_bytes())  # not replaced without --replace
+            publish.publish(gh, None, "t", "x86_64", dist, lambda n: False, dry_run=False, reindex=False,
+                            replace=True)
+            self.assertEqual(asset(rebuilt.name), rebuilt.read_bytes())
+            self.assertEqual(gh.names("repo-x86_64").count(rebuilt.name), 1)
+            desc = subprocess.run(["tar", "-xzO", "a-1-1/desc"], input=asset("t.db"), capture_output=True,
+                                  check=True).stdout.decode()
+            self.assertIn(publish.sha256(rebuilt), desc)  # the database lists the rebuilt file
 
 
 @unittest.skipUnless(__import__("shutil").which("repo-add") and __import__("shutil").which("gpg"),
