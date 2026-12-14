@@ -54,6 +54,13 @@ class Options:
     repo_url: str | None = None  # the published repo for this arch
 
 
+def _ccache_hits(log_path: Path) -> str:
+    """ccache's hit count from a build log, as build.sh prints it."""
+    hits = [line.split(":", 1)[1].split("(")[0].strip()
+            for line in log_path.read_text(errors="replace").splitlines() if line.strip().startswith("Hits:")]
+    return f" (ccache hits {' '.join(hits[-1].split())})" if hits else ""
+
+
 def _say(message: str) -> None:
     print(message, flush=True)
 
@@ -208,7 +215,7 @@ class Builder:
             shutil.move(path, dest)
             files.append(dest)
         self._write_sources(node, recipe, names)
-        return done(Outcome.BUILT, ", ".join(names), files)
+        return done(Outcome.BUILT, ", ".join(names) + _ccache_hits(log_path), files)
 
     def _write_sources(self, node: Node, recipe: Path, files: list[str]) -> None:
         """<id>.vcs.json next to the packages: the source commits a VCS
