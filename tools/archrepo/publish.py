@@ -69,12 +69,16 @@ def decide(files: list[Path], state: dict, assets: set[str],
         digest = sha256(path)
         prev = packages.get(f.pkgname)
         # Older state.json files recorded the name before GitHub's ':' -> '.' rename.
-        if (prev and srcinfo.asset_name(prev["version"]) == f.version
-                and srcinfo.asset_name(prev.get("filename", "")) in assets):
-            if prev["sha256"] == digest:
+        prev_file = srcinfo.asset_name(prev.get("filename", "")) if prev else ""
+        if prev and srcinfo.asset_name(prev["version"]) == f.version and prev_file in assets:
+            if prev_file != path.name:
+                # The same version in another compression (.pkg.tar.xz before
+                # PKGEXT was set): publish the new file in place of the old one.
+                d.delete |= {prev_file, f"{prev_file}.sig"} & assets
+            elif prev["sha256"] == digest:
                 d.skipped.append(f"{f.pkgname} {f.version}: unchanged")
                 continue
-            if not replace:
+            elif not replace:
                 d.skipped.append(f"WARNING {f.pkgname} {f.version}: published with different contents, "
                                  f"not replaced (bump pkgrel, or publish --replace)")
                 continue

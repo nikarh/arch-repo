@@ -219,6 +219,16 @@ class PublishDecisionTest(unittest.TestCase):
             self.assertEqual((d.upload, d.replaced, d.delete), ([f], [f.name], set()))
             self.assertEqual(d.state["packages"]["a"]["sha256"], publish.sha256(f))
 
+    def test_other_compression_replaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "a-1-1-any.pkg.tar.zst"
+            f.write_bytes(b"zst")
+            old = "a-1-1-any.pkg.tar.xz"
+            state = {"packages": {"a": {"version": "1-1", "sha256": "xz", "filename": old}}}
+            d = publish.decide([f], state, {old, f"{old}.sig"}, keep_only_latest=lambda n: False)
+            self.assertEqual((d.upload, d.delete), ([f], {old, f"{old}.sig"}))
+            self.assertEqual(d.state["packages"]["a"]["filename"], f.name)
+
     def test_records_source_commits(self):
         with tempfile.TemporaryDirectory() as tmp:
             new = Path(tmp) / "a-2-1-x86_64.pkg.tar.zst"
