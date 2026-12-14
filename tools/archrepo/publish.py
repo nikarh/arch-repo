@@ -48,15 +48,17 @@ class Decision:
     skipped: list[str] = field(default_factory=list)  # human-readable lines
     delete: set[str] = field(default_factory=set)  # asset names
     recorded: list[str] = field(default_factory=list)  # pkgnames whose source commits are newly recorded
+    replaced: list[str] = field(default_factory=list)  # uploads that replace a file of the same version
     state: dict = field(default_factory=dict)
 
 
 def decide(files: list[Path], state: dict, assets: set[str],
-           keep_only_latest: Callable[[str], bool], sources: dict[str, dict[str, str]] | None = None) -> Decision:
+           keep_only_latest: Callable[[str], bool], sources: dict[str, dict[str, str]] | None = None,
+           replace: bool = False) -> Decision:
     """Which built files to upload and which old assets to delete.
     A version already published is skipped; when it was published with
-    different contents, it is skipped with a warning: a rebuild needs a new
-    pkgrel. sources: package file name -> the source commits it was built
+    different contents, it is skipped with a warning (a rebuild needs a new
+    pkgrel), or with replace, uploaded in place of the published file. sources: package file name -> the source commits it was built
     from (VCS packages), recorded with the package when the versions match."""
     packages = dict(state.get("packages", {}))
     d = Decision()
@@ -71,10 +73,12 @@ def decide(files: list[Path], state: dict, assets: set[str],
                 and srcinfo.asset_name(prev.get("filename", "")) in assets):
             if prev["sha256"] == digest:
                 d.skipped.append(f"{f.pkgname} {f.version}: unchanged")
-            else:
+                continue
+            if not replace:
                 d.skipped.append(f"WARNING {f.pkgname} {f.version}: published with different contents, "
-                                 f"not replaced (bump pkgrel to publish a rebuild)")
-            continue
+                                 f"not replaced (bump pkgrel, or publish --replace)")
+                continue
+            d.replaced.append(path.name)
         d.upload.append(path)
         packages[f.pkgname] = {"version": f.version, "sha256": digest, "filename": path.name}
         if keep_only_latest(f.pkgname):
@@ -197,14 +201,14 @@ def _upload_db(rel: Release, repo: Path, name: str, signer: Signer | None) -> No
 
 
 def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: Path,
-            keep_only_latest: Callable[[str], bool], *, dry_run: bool, reindex: bool) -> None:
+            keep_only_latest: Callable[[str], bool], *, dry_run: bool, reindex: bool, replace: bool = False) -> None:
     files = sorted(p for p in dist.glob("*.pkg.tar.*") if not p.name.endswith(".sig"))
     print(f"==> {tag(arch)}: {len(files)} package files in {dist}", flush=True)
     with tempfile.TemporaryDirectory(prefix="archrepo-publish-") as tmp_str:
         tmp = Path(tmp_str)
         rel = Release(gh, arch, create=not dry_run)
         state = rel.state(tmp)
-        decision = decide(files, state, set(rel.assets), keep_only_latest, read_sources(dist))
+        decision = decide(files, state, set(rel.assets), keep_only_latest, read_sources(dist), replace)
         state_changed = decision.state.get("packages") != state.get("packages", {})
         for line in decision.skipped:
             print(f"  skip {line}")
@@ -217,7 +221,7 @@ def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: 
             return
         if dry_run:
             for p in decision.upload:
-                print(f"  would upload {p.name}")
+                print(f"  would {'replace' if p.name in decision.replaced else 'upload'} {p.name}")
             for name in decision.recorded:
                 print(f"  would record source commits of {name}")
             for n in sorted(decision.delete):
@@ -255,6 +259,8 @@ def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: 
                 rel.upload(path)
                 if signer:
                     rel.upload(path.with_name(path.name + ".sig"))
+                elif f"{path.name}.sig" in rel.assets:
+                    rel.delete(f"{path.name}.sig")  # signed the replaced file
             _upload_db(rel, repo, repo_name, signer)
             state_file = tmp / "state.out.json"
             state_file.write_text(json.dumps(decision.state, indent=2) + "\n")

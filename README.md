@@ -81,7 +81,8 @@ Building the other architecture locally runs under qemu (`qemu-user-static-binfm
 Publishing adds the new files to the release's existing database with `repo-add` and records every package's
 version and sha256 in the release's `state.json`. With the GPG secrets set, every package and the database get a
 detached `.sig`, which pacman verifies (`nikarh.db.sig` included). A version already published
-is never replaced: a rebuild needs a new `pkgrel`.
+is not replaced unless `publish --replace` is given; machines that have it installed keep their copy (pacman sees no
+new version), so a rebuild meant to reach them needs a new `pkgrel`.
 
 ### `packages.json`
 
@@ -110,7 +111,8 @@ is never replaced: a rebuild needs a new `pkgrel`.
 
 - `Build and Publish Pacman Repo`, nightly and by hand: plan, spread the build units over at most `max_jobs` jobs
   (input, else the `MAX_BUILD_JOBS` repository variable, else 10), then publish everything that built (also when some
-  units failed). By hand it also takes `packages`, `force` and `publish` (off: the publish job is a dry run). Each job keeps a compiler cache (ccache) in
+  units failed). By hand it also takes `packages`, `force`, `replace` (force, then publish in place of the published files
+  of the same version: `publish --replace`) and `publish` (off: the publish job is a dry run). Each job keeps a compiler cache (ccache) in
   the Actions cache; a unit lands in the same job every run, so its cache follows it.
 - `Remove Packages From Repo Releases`: runs `./archrepo remove`.
 - `CI`: unit tests (`tools/tests`) and `./archrepo validate --srcinfo` on every push and pull request.

@@ -173,7 +173,7 @@ def cmd_publish(args: argparse.Namespace, cfg: Config) -> int:
     dist = Path(args.dist).resolve()
     for arch in _arches(args.arch, [a for a in ARCHES if (dist / a).is_dir()]):
         publish_mod.publish(gh, engine, cfg.name, arch, dist / arch, _keep_only_latest(cfg, arch),
-                            dry_run=args.dry_run, reindex=args.reindex)
+                            dry_run=args.dry_run, reindex=args.reindex, replace=args.replace)
     return 0
 
 
@@ -244,6 +244,9 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("-a", "--arch", action="append", help="default: every arch with a directory in --dist")
     sp.add_argument("--dist", default="dist", help="directory holding <arch>/ package files (default: dist)")
     sp.add_argument("--dry-run", action="store_true", help="show what would change")
+    sp.add_argument("--replace", action="store_true",
+                    help="publish a rebuild of an already published version in place of its file "
+                         "(machines that have it installed keep their copy: pacman sees no new version)")
     sp.add_argument("--reindex", action="store_true",
                     help="rebuild the database from the files state.json records, instead of adding to it")
     sp.add_argument("--engine", help="docker or podman, for repo-add when pacman is not installed")

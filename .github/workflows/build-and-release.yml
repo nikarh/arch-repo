@@ -8,7 +8,11 @@ on:
         required: false
         default: ''
       force:
-        description: 'Build the named packages (or all) even when their version is published'
+        description: 'Build the named packages (or all) even when their version is published (a published version is not replaced)'
+        type: boolean
+        default: false
+      replace:
+        description: 'Build the named packages (or all) and publish them in place of the published files of the same version'
         type: boolean
         default: false
       publish:
@@ -46,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ inputs.packages }}
-          FORCE: ${{ inputs.force && '--force' || '' }}
+          FORCE: ${{ (inputs.force || inputs.replace) && '--force' || '' }}
           MAX_JOBS: ${{ inputs.max_jobs || vars.MAX_BUILD_JOBS || '10' }}
         run: |
           # shellcheck disable=SC2086 # package ids are split on purpose
@@ -82,7 +86,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ matrix.packages }}
-          FORCE: ${{ inputs.force && '--force' || '' }}
+          FORCE: ${{ (inputs.force || inputs.replace) && '--force' || '' }}
           ARCH: ${{ matrix.arch }}
           CCACHE: ${{ runner.temp }}/ccache
         run: |
@@ -152,6 +156,7 @@ jobs:
           GPG_KEY_ID: ${{ secrets.PACMAN_GPG_KEY_ID }}
           GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
           DRY_RUN: ${{ (github.event_name == 'schedule' || inputs.publish) && '' || '--dry-run' }}
+          REPLACE: ${{ inputs.replace && '--replace' || '' }}
         run: |
-          # shellcheck disable=SC2086 # empty when publishing
-          ./archrepo publish $DRY_RUN
+          # shellcheck disable=SC2086 # empty flags drop out
+          ./archrepo publish $DRY_RUN $REPLACE

@@ -208,6 +208,17 @@ class PublishDecisionTest(unittest.TestCase):
         self.assertEqual(d.state["packages"]["a"]["version"], "2-1")
         self.assertTrue(any(s.startswith("WARNING c") for s in d.skipped))
 
+    def test_replace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "a-1-1-x86_64.pkg.tar.zst"
+            f.write_bytes(b"rebuilt")
+            state = {"packages": {"a": {"version": "1-1", "sha256": "old", "filename": f.name}}}
+            kept = publish.decide([f], state, {f.name}, keep_only_latest=lambda n: True)
+            self.assertEqual(kept.upload, [])
+            d = publish.decide([f], state, {f.name, f"{f.name}.sig"}, keep_only_latest=lambda n: True, replace=True)
+            self.assertEqual((d.upload, d.replaced, d.delete), ([f], [f.name], set()))
+            self.assertEqual(d.state["packages"]["a"]["sha256"], publish.sha256(f))
+
     def test_records_source_commits(self):
         with tempfile.TemporaryDirectory() as tmp:
             new = Path(tmp) / "a-2-1-x86_64.pkg.tar.zst"
