@@ -54,6 +54,25 @@ class Graph:
             stack.extend(self.nodes[pid].deps)
         return out
 
+    def trees(self) -> dict[str, str]:
+        """package id -> a name for its dependency tree (connected component,
+        whatever needs building): the tree's first package by name."""
+        parent = {pid: pid for pid in self.nodes}
+
+        def find(pid: str) -> str:
+            while parent[pid] != pid:
+                parent[pid] = parent[parent[pid]]
+                pid = parent[pid]
+            return pid
+        for pid, node in self.nodes.items():
+            for dep in node.deps:
+                a, b = sorted((find(pid), find(dep)))
+                parent[b] = a
+        name: dict[str, str] = {}
+        for pid in sorted(self.nodes):
+            name.setdefault(find(pid), pid)
+        return {pid: name[find(pid)] for pid in self.nodes}
+
 
 def build_graph(config: Config, arch: str) -> Graph:
     nodes: dict[str, Node] = {}
@@ -187,10 +206,7 @@ def jobs(plans: list[ArchPlan], max_jobs: int | None) -> list[Job]:
             out += [Job(plan.arch, unit, _job_name([unit]), unit[0]) for unit in plan.units()]
         return out
 
-    def heavy(plan: ArchPlan, pid: str) -> bool:
-        return plan.graph.nodes[pid].package.heavy
-
-    light_count = [sum(not heavy(plan, pid) for pid in plan.graph.nodes) for plan in plans]
+    light_count = [sum(not n.package.heavy for n in plan.graph.nodes.values()) for plan in plans]
     heavy_count = sum(len(plan.graph.nodes) for plan in plans) - sum(light_count)
     slots = max(max_jobs - heavy_count, len(plans))
     total = sum(light_count) or 1
@@ -199,16 +215,23 @@ def jobs(plans: list[ArchPlan], max_jobs: int | None) -> list[Job]:
         shares[shares.index(max(shares))] -= 1
 
     for plan, share in zip(plans, shares, strict=True):
-        buckets: dict[int, list[list[str]]] = defaultdict(list)
+        # Jobs are keyed by dependency tree, so a partial build of a tree
+        # (only a dependency, or only a dependent) lands in the same job.
+        tree = plan.graph.trees()
+        # a tree with a heavy package is named after (the first of) them
+        heavy_key: dict[str, str] = {}
+        for pid in sorted(plan.graph.nodes):
+            if plan.graph.nodes[pid].package.heavy:
+                heavy_key.setdefault(tree[pid], pid)
+        groups: dict[str, list[list[str]]] = defaultdict(list)
         for unit in plan.units():
-            if any(heavy(plan, pid) for pid in unit):
-                key = next(pid for pid in unit if heavy(plan, pid))
-                out.append(Job(plan.arch, unit, _job_name([unit]), key))
-            else:
-                buckets[zlib.crc32(unit[0].encode()) % share].append(unit)
-        for bucket, members in sorted(buckets.items()):
-            out.append(Job(plan.arch, [pid for unit in members for pid in unit], _job_name(members),
-                           f"{bucket + 1}of{share}"))
+            t = tree[unit[0]]
+            groups[heavy_key.get(t) or f"{zlib.crc32(t.encode()) % share + 1}of{share}"].append(unit)
+        heavy_jobs = sorted(k for k in groups if k in heavy_key.values())
+        light_jobs = sorted((k for k in groups if k not in heavy_key.values()), key=lambda k: int(k.split("of")[0]))
+        for key in heavy_jobs + light_jobs:
+            members = groups[key]
+            out.append(Job(plan.arch, [pid for unit in members for pid in unit], _job_name(members), key))
     return out
 
 

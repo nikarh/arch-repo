@@ -189,6 +189,20 @@ class PlanTest(unittest.TestCase):
         where = {p: job.cache for job in light for p in job.packages}
         self.assertTrue(all(where[p] == job.cache for job in jobs([quiet], 4) for p in job.packages))
 
+    def test_partial_tree_keeps_its_job(self):
+        repo = Repo({f"p{i}": {} for i in range(6)} | {
+            "a": {}, "b": {}, "c": {"depends": ["a", "b"]},  # a light tree
+            "h": {"entry": {"id": "h", "heavy": True}}, "x": {}, "y": {"depends": ["h", "x"]},  # a heavy tree
+        })
+        full = jobs([repo.plan(published=set())], 4)
+        key = {p: job.cache for job in full for p in job.packages}
+        self.assertEqual(key["h"], "h")
+        files = {f"{p}-1-1-x86_64.pkg.tar.zst" for p in ("a", "b", "c", "h", "x", "y")}
+        for building in (["c"], ["a"], ["a", "b"], ["x"], ["x", "h"], ["y"]):
+            partial = jobs([repo.plan(building, published=files, force=True)], 4)
+            self.assertEqual(len(partial), 1, building)  # units of one tree share a job
+            self.assertEqual(partial[0].cache, key[building[0]], building)
+
     def test_arch_excluded_by_pkgbuild(self):
         repo = Repo({"a": {"arch": ["aarch64"], "entry": {"id": "a", "arches": ["x86_64"]}}})
         graph = build_graph(repo.config, "x86_64")
