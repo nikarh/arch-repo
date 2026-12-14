@@ -15,6 +15,10 @@ on:
         description: 'Publish what was built'
         type: boolean
         default: true
+      max_jobs:
+        description: 'Build jobs at most (default: the MAX_BUILD_JOBS variable, else 10)'
+        required: false
+        default: ''
   schedule:
     - cron: '0 2 * * *'
 
@@ -27,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      max_jobs: ${{ steps.plan.outputs.max_jobs }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -34,18 +39,20 @@ jobs:
       - name: Validate
         run: ./archrepo validate
 
-      # One build job per independent unit: a package, plus the local
-      # dependencies that need building in the same run.
+      # Build units (a package, plus the local dependencies that need building
+      # in the same run) spread over at most MAX_JOBS jobs.
       - name: Plan
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ inputs.packages }}
           FORCE: ${{ inputs.force && '--force' || '' }}
+          MAX_JOBS: ${{ inputs.max_jobs || vars.MAX_BUILD_JOBS || '10' }}
         run: |
           # shellcheck disable=SC2086 # package ids are split on purpose
-          matrix=$(./archrepo plan --arch all --format matrix $FORCE $PACKAGES)
+          matrix=$(./archrepo plan --arch all --format matrix --max-jobs "$MAX_JOBS" $FORCE $PACKAGES)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "max_jobs=$MAX_JOBS" >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.arch }} ${{ matrix.name }}
@@ -54,7 +61,7 @@ jobs:
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: ${{ fromJSON(needs.plan.outputs.max_jobs) }}
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - name: Checkout
@@ -62,14 +69,34 @@ jobs:
         with:
           lfs: true
 
+      # The same units land in the same job every run, so this job's
+      # compiler cache holds its packages' previous builds.
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ matrix.arch }}-${{ matrix.cache }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.arch }}-${{ matrix.cache }}-
+
       - name: Build
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ matrix.packages }}
           FORCE: ${{ inputs.force && '--force' || '' }}
+          ARCH: ${{ matrix.arch }}
+          CCACHE: ${{ runner.temp }}/ccache
         run: |
           # shellcheck disable=SC2086
-          ./archrepo build --arch "${{ matrix.arch }}" --retries 2 --no-source-cache $FORCE $PACKAGES
+          ./archrepo build --arch "$ARCH" --jobs 2 --retries 2 --no-source-cache --ccache "$CCACHE" $FORCE $PACKAGES
+
+      # Only when something was compiled: a run that skipped every package
+      # would store a copy of the same cache.
+      - name: Save compiler cache
+        if: always() && hashFiles(format('dist/{0}/*.pkg.tar.*', matrix.arch)) != ''
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ matrix.arch }}-${{ matrix.cache }}-${{ github.run_id }}
 
       - name: Upload packages
         uses: actions/upload-artifact@v7.0.2

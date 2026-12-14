@@ -44,6 +44,7 @@ class Options:
     work: Path  # scratch space, one directory per package
     logs: Path  # one log per package: logs/<arch>/<id>.log
     source_cache: Path | None  # SRCDEST, one directory per package
+    ccache: Path | None = None  # compiler cache, one directory per package
     jobs: int = 1
     retries: int = 1
     refresh_image: bool = False
@@ -107,6 +108,10 @@ class Builder:
             cache = self.opts.source_cache / node.id
             cache.mkdir(parents=True, exist_ok=True)
             mounts[cache] = "/srcdest"
+        if self.opts.ccache:
+            ccache = self.opts.ccache / node.id
+            ccache.mkdir(parents=True, exist_ok=True)
+            mounts[ccache] = "/ccache"
         if self.published is not None and self.plan.items[node.id].status == Status.CHECK:
             (work / "published").write_text("".join(f"{n}\n" for n in sorted(self.published)))
             mounts[work / "published"] = "/published:ro"

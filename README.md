@@ -68,9 +68,10 @@ How a build is decided:
   keyserver.ubuntu.com or keys.openpgp.org, before `makepkg` runs.
 
 Parallelism: the packages to build split into units, each a package plus the local dependencies built with it.
-Units are independent. CI runs one job per unit (`plan --format matrix`) on its own runner; locally, `-j N` runs
-up to N packages at once, each starting when its dependencies have finished. Logs go to `dist/logs/<arch>/`, and
-downloaded sources are kept in `~/.cache/archrepo/sources/`.
+Units are independent. CI spreads them over at most `--max-jobs N` runners (`plan --format matrix`); locally,
+`-j N` runs up to N packages at once, each starting when its dependencies have finished. Logs go to
+`dist/logs/<arch>/`, downloaded sources are kept in `~/.cache/archrepo/sources/`, and compiler output in
+`~/.cache/archrepo/ccache/<package>/` (`--ccache DIR`, `--no-ccache`).
 
 Building the other architecture locally runs under qemu (`qemu-user-static-binfmt`).
 
@@ -87,8 +88,7 @@ is never replaced: a rebuild needs a new `pkgrel`.
   "packages": [
     "joystickwake",
     { "id": "openscad-git", "keep_only_latest": true },
-    { "id": "downgrade", "arches": ["x86_64", "aarch64"] },
-    { "id": "waybar", "always_rebuild": true }
+    { "id": "downgrade", "arches": ["x86_64", "aarch64"] }
   ]
 }
 ```
@@ -99,15 +99,16 @@ is never replaced: a rebuild needs a new `pkgrel`.
   - `arches`: overrides `repo.arches`. A package whose PKGBUILD `arch=()` excludes an architecture is skipped there.
   - `path`: the recipe directory, instead of `packages/<id>`.
   - `keep_only_latest`: publishing a new version deletes the older files of the package from the release.
-  - `always_rebuild`: build even when the version is published.
   - `debug_packages`: keep makepkg's automatic `-debug` split packages (dropped by default).
   - `extra_build_deps`: packages installed before `makepkg`, for recipes missing a `makedepends`.
 - Recipes may not depend on or run `bun`, `node`, `npm`, `pnpm` or `yarn`; `validate` rejects them.
 
 ### Workflows
 
-- `Build and Publish Pacman Repo`, nightly and by hand: plan, one build job per unit, then publish everything that
-  built (also when some units failed). By hand it takes `packages`, `force` and `publish`.
+- `Build and Publish Pacman Repo`, nightly and by hand: plan, spread the build units over at most `max_jobs` jobs
+  (input, else the `MAX_BUILD_JOBS` repository variable, else 10), then publish everything that built (also when some
+  units failed). By hand it also takes `packages`, `force` and `publish`. Each job keeps a compiler cache (ccache) in
+  the Actions cache; a unit lands in the same job every run, so its cache follows it.
 - `Remove Packages From Repo Releases`: runs `./archrepo remove`.
 - `CI`: unit tests (`tools/tests`) and `./archrepo validate --srcinfo` on every push and pull request.
 

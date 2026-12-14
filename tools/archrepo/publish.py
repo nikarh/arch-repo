@@ -118,7 +118,7 @@ def repo_tool(engine: Engine | None, tool: str, directory: Path, args: list[str]
     if engine is None:
         raise RuntimeError(f"{tool} is not installed and there is no container engine")
     cmd = engine.run_args("x86_64", REPO_TOOLS_IMAGE, mounts={directory: "/repo"},
-                          env={"HOME": "/tmp"}, as_host_user=True)
+                          env={"HOME": "/tmp"}, as_host_user=True, pull=True)
     subprocess.run([*cmd, "sh", "-c", f'cd /repo && exec {tool} "$@"', tool, *args], check=True)
 
 

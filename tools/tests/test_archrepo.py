@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from archrepo import config, publish, srcinfo  # noqa: E402
-from archrepo.plan import PlanError, Status, build_graph, make_plan  # noqa: E402
+from archrepo.plan import PlanError, Status, build_graph, jobs, make_plan  # noqa: E402
 
 SRCINFO = """\
 pkgbase = {name}
@@ -87,12 +87,29 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan.units(), [["a", "c"], ["b"], ["d"]])
         self.assertEqual(plan.items["d"].status, Status.CHECK)
 
-    def test_force_and_always_rebuild(self):
-        repo = Repo({"a": {}, "b": {"entry": {"id": "b", "always_rebuild": True}}})
+    def test_force(self):
+        repo = Repo({"a": {}, "b": {}})
         published = {"a-1-1-x86_64.pkg.tar.zst", "b-1-1-x86_64.pkg.tar.zst"}
-        plan = repo.plan(published=published)
-        self.assertEqual([i.status for i in plan.items.values()], [Status.PUBLISHED, Status.BUILD])
-        self.assertEqual(repo.plan(["a"], published=published, force=True).items["a"].status, Status.BUILD)
+        self.assertEqual([i.status for i in repo.plan(published=published).items.values()],
+                         [Status.PUBLISHED, Status.PUBLISHED])
+        forced = repo.plan(["a"], published=published, force=True)
+        self.assertEqual(forced.items["a"].status, Status.BUILD)
+        self.assertNotIn("b", forced.items)
+
+    def test_jobs(self):
+        repo = Repo({f"p{i}": {} for i in range(12)} | {"lib": {}, "app": {"depends": ["lib"]}})
+        plan = repo.plan(published=set())
+        self.assertEqual(len(jobs([plan], None)), 13)  # one per unit
+        limited = jobs([plan], 4)
+        self.assertLessEqual(len(limited), 4)
+        ids = [pid for job in limited for pid in job.packages]
+        self.assertEqual(sorted(ids), sorted(plan.to_build()))
+        # a unit stays together, in build order
+        self.assertTrue(any(job.packages[i:i + 2] == ["lib", "app"] for job in limited for i in range(len(job.packages))))
+        # A unit's job does not depend on which other units need building
+        smaller = jobs([repo.plan(["p0", "p1", "p2"], published=set())], 4)
+        where = {pid: job.cache for job in limited for pid in job.packages}
+        self.assertTrue(all(where[pid] == job.cache for job in smaller for pid in job.packages))
 
     def test_arch_excluded_by_pkgbuild(self):
         repo = Repo({"a": {"arch": ["aarch64"], "entry": {"id": "a", "arches": ["x86_64"]}}})

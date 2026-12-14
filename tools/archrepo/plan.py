@@ -3,6 +3,7 @@ need a build, and how the builds split into units that can run in parallel."""
 
 from __future__ import annotations
 
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -157,13 +158,54 @@ class ArchPlan:
         return sorted(groups.values(), key=lambda unit: unit[0])
 
 
+@dataclass
+class Job:
+    """One CI job: one or more build units of one arch."""
+    arch: str
+    packages: list[str]
+    name: str
+    # Identifies the job's compiler cache across runs. A unit always lands in
+    # the same job for a given limit, so the cache follows its packages.
+    cache: str
+
+
+def jobs(plans: list[ArchPlan], max_jobs: int | None) -> list[Job]:
+    """The CI jobs for the plans: one per build unit, or with max_jobs, the
+    units spread over at most that many jobs (at least one per arch with
+    work). The arches share max_jobs by how many packages each has, and a
+    unit goes to a job by a hash of its first package, so the same unit lands
+    in the same job whatever else needs building."""
+    work = [(plan, plan.units()) for plan in plans]
+    work = [(plan, units) for plan, units in work if units]
+    out: list[Job] = []
+    if max_jobs is None:
+        for plan, units in work:
+            out += [Job(plan.arch, unit, _job_name([unit]), unit[0]) for unit in units]
+        return out
+    total = sum(len(plan.graph.nodes) for plan, _ in work)
+    shares = [max(1, round(max_jobs * len(plan.graph.nodes) / total)) for plan, _ in work]
+    while sum(shares) > max(max_jobs, len(work)):
+        shares[shares.index(max(shares))] -= 1
+    for (plan, units), share in zip(work, shares, strict=True):
+        buckets: dict[int, list[list[str]]] = defaultdict(list)
+        for unit in units:
+            buckets[zlib.crc32(unit[0].encode()) % share].append(unit)
+        for bucket, members in sorted(buckets.items()):
+            out.append(Job(plan.arch, [pid for unit in members for pid in unit], _job_name(members),
+                           f"{bucket + 1}of{share}"))
+    return out
+
+
+def _job_name(units: list[list[str]]) -> str:
+    name = ", ".join(unit[-1] + (f" +{len(unit) - 1}" if len(unit) > 1 else "") for unit in units)
+    return name if len(name) <= 60 else name[:57] + "..."
+
+
 def decide(node: Node, arch: str, published: set[str] | None, force: bool) -> tuple[Status, str]:
     if force:
         return Status.BUILD, "forced"
     if published is None:
         return Status.BUILD, "release not checked"
-    if node.package.always_rebuild:
-        return Status.BUILD, "always_rebuild"
     if node.vcs:
         return Status.CHECK, "VCS package, version known after fetching"
     missing = [f for f in node.info.filenames(arch) if f not in published]

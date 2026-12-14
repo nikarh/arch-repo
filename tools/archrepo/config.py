@@ -13,7 +13,6 @@ _PACKAGE_KEYS = {
     "id",
     "path",
     "arches",
-    "always_rebuild",
     "keep_only_latest",
     "debug_packages",
     "extra_build_deps",
@@ -29,9 +28,6 @@ class Package:
     id: str
     path: Path
     arches: tuple[str, ...]
-    # Build even when the release already has this version (the version check
-    # cannot be trusted for this package).
-    always_rebuild: bool = False
     # Publishing a new version deletes the release's older files of the package.
     keep_only_latest: bool = False
     # Keep makepkg's automatic -debug split packages.
@@ -110,7 +106,7 @@ def load(root: Path, file: Path | None = None) -> Config:
         _expect(not bad, f"{pid}: unsupported arches {sorted(bad)} (supported: {', '.join(ARCHES)})")
 
         flags = {}
-        for key in ("always_rebuild", "keep_only_latest", "debug_packages"):
+        for key in ("keep_only_latest", "debug_packages"):
             value = entry.get(key, False)
             _expect(isinstance(value, bool), f"{pid}.{key} must be true or false")
             flags[key] = value

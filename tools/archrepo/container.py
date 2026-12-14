@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
+import platform
 import shutil
 import subprocess
 import time
@@ -21,13 +23,23 @@ BASE_IMAGES = {
 # pacman -Syu first, so an older cached image only costs a longer update.
 _SETUP = """\
 set -e
-grep -qx DisableSandbox /etc/pacman.conf || sed -i '/^\\[options\\]/a DisableSandbox' /etc/pacman.conf
+sed -i '/^DisableSandbox$/d; /^\\[options\\]/a DisableSandbox' /etc/pacman.conf
 pacman -Syu --noconfirm --needed --noprogressbar archlinux-keyring
-pacman -S --noconfirm --needed --noprogressbar base-devel git sudo gnupg
+pacman -S --noconfirm --needed --noprogressbar base-devel git sudo gnupg ccache
 pacman -Scc --noconfirm
 """
 
 IMAGE_MAX_AGE = 24 * 3600
+
+
+def host_arch() -> str:
+    machine = platform.machine()
+    return {"arm64": "aarch64", "amd64": "x86_64"}.get(machine, machine)
+
+
+def _platform(arch: str) -> list[str]:
+    """--platform only for the other architecture, which runs under qemu."""
+    return [] if arch == host_arch() else ["--platform", BASE_IMAGES[arch][0]]
 
 
 class ContainerError(Exception):
@@ -62,8 +74,9 @@ class Engine:
     def builder_image(self, arch: str, *, refresh: bool, log: IO[str] | None = None) -> str:
         """The tag of the builder image for arch, built if missing, older than
         a day, or when refresh is set."""
-        platform, base = BASE_IMAGES[arch]
-        tag = f"localhost/archrepo-builder:{arch}"
+        base = BASE_IMAGES[arch][1]
+        # The tag names the setup script, so changing it builds a new image.
+        tag = f"archrepo-builder:{arch}-{hashlib.sha256(_SETUP.encode()).hexdigest()[:12]}"
         created = self._created(tag)
         if not refresh and created is not None and time.time() - created < IMAGE_MAX_AGE:
             return tag
@@ -73,8 +86,8 @@ class Engine:
         out = {"stdout": log, "stderr": subprocess.STDOUT} if log else {}
         name = f"archrepo-setup-{arch}-{os.getpid()}"
         try:
-            for step in (["pull", "--platform", platform, base],
-                         ["run", "--name", name, "--platform", platform, base, "bash", "-c", _SETUP],
+            for step in (["pull", *_platform(arch), base],
+                         ["run", "--name", name, *_platform(arch), base, "bash", "-c", _SETUP],
                          ["commit", name, tag]):
                 if subprocess.run([self.command, *step], **out).returncode != 0:
                     raise ContainerError(f"building {tag} failed at: {self.command} {step[0]}")
@@ -83,11 +96,12 @@ class Engine:
         return tag
 
     def run_args(self, arch: str, image: str, *, mounts: dict[Path, str], env: dict[str, str],
-                 as_host_user: bool) -> list[str]:
+                 as_host_user: bool, pull: bool = False) -> list[str]:
         """`run` arguments. as_host_user runs the command with the host user's
         uid; otherwise it runs as root, and files it writes in a mount still
         belong to the host user under rootless Podman."""
-        args = [self.command, "run", "--rm", "--platform", BASE_IMAGES[arch][0]]
+        # The builder image is local: never look for it in a registry.
+        args = [self.command, "run", "--rm", f"--pull={'missing' if pull else 'never'}", *_platform(arch)]
         if self.podman:
             # Rootless Podman maps the host user to root in the container;
             # keep-id keeps the host uid instead, so a build user can own /work.

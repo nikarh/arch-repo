@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import platform
 import sys
 from pathlib import Path
 
@@ -14,16 +13,13 @@ from . import publish as publish_mod
 from . import srcinfo, validate
 from .build import Builder, Options, Outcome
 from .config import ARCHES, Config, ConfigError
-from .container import ContainerError, Engine
+from .container import ContainerError, Engine, host_arch
 from .github import GitHub, GitHubError, detect_repository, detect_token
-from .plan import ArchPlan, PlanError, build_graph, make_plan
+from .plan import ArchPlan, PlanError, build_graph, jobs, make_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _host_arch() -> str:
-    machine = platform.machine()
-    return {"arm64": "aarch64"}.get(machine, machine)
 
 
 def _arches(values: list[str] | None, default: list[str]) -> list[str]:
@@ -98,7 +94,7 @@ def _print_plan(plan: ArchPlan, file=sys.stdout) -> None:
 
 
 def cmd_plan(args: argparse.Namespace, cfg: Config) -> int:
-    plans = _plans(args, cfg, _arches(args.arch, [_host_arch()]))
+    plans = _plans(args, cfg, _arches(args.arch, [host_arch()]))
     if args.format == "text":
         for plan, _ in plans:
             _print_plan(plan)
@@ -110,12 +106,14 @@ def cmd_plan(args: argparse.Namespace, cfg: Config) -> int:
             "units": plan.units(),
         } for plan, _ in plans}, indent=2))
         return 0
-    # matrix: one GitHub Actions job per build unit
+    # matrix: GitHub Actions jobs, one per build unit or at most --max-jobs
     for plan, _ in plans:
         _print_plan(plan, file=sys.stderr)
-    include = [{"arch": plan.arch, "name": unit[-1] + (f" +{len(unit) - 1}" if len(unit) > 1 else ""),
-                "packages": " ".join(unit)}
-               for plan, _ in plans for unit in plan.units()]
+    matrix = jobs([plan for plan, _ in plans], args.max_jobs)
+    print(f"{len(matrix)} jobs:", file=sys.stderr)
+    for job in matrix:
+        print(f"  {job.arch} [{job.cache}] {' '.join(job.packages)}", file=sys.stderr)
+    include = [{"arch": j.arch, "name": j.name, "packages": " ".join(j.packages), "cache": j.cache} for j in matrix]
     print(json.dumps({"include": include}, separators=(",", ":")))
     return 0
 
@@ -123,19 +121,20 @@ def cmd_plan(args: argparse.Namespace, cfg: Config) -> int:
 def cmd_build(args: argparse.Namespace, cfg: Config) -> int:
     engine = Engine.detect(args.engine)
     dist = Path(args.out).resolve()
-    cache = None if args.no_source_cache else Path(
-        os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "archrepo" / "sources"
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "archrepo"
+    cache = None if args.no_source_cache else cache_home / "sources"
+    ccache = None if args.no_ccache else (Path(args.ccache).resolve() if args.ccache else cache_home / "ccache")
     repo = detect_repository(ROOT)
-    arches = _arches(args.arch, [_host_arch()])
+    arches = _arches(args.arch, [host_arch()])
     for arch in arches:
-        if arch != _host_arch() and not Path(f"/proc/sys/fs/binfmt_misc/qemu-{arch}").exists():
-            raise SystemExit(f"building {arch} on {_host_arch()} needs qemu's binfmt handler "
+        if arch != host_arch() and not Path(f"/proc/sys/fs/binfmt_misc/qemu-{arch}").exists():
+            raise SystemExit(f"building {arch} on {host_arch()} needs qemu's binfmt handler "
                              f"(on Arch: pacman -S qemu-user-static qemu-user-static-binfmt)")
     failed = False
     for plan, published in _plans(args, cfg, arches):
         _print_plan(plan)
         opts = Options(
-            engine=engine, dist=dist, work=dist / ".work", logs=dist / "logs", source_cache=cache,
+            engine=engine, dist=dist, work=dist / ".work", logs=dist / "logs", source_cache=cache, ccache=ccache,
             jobs=args.jobs, retries=args.retries, refresh_image=args.refresh_image, keep_work=args.keep_work,
             repo_name=cfg.name,
             repo_url=f"https://github.com/{repo}/releases/download/{publish_mod.tag(plan.arch)}" if repo else None,
@@ -217,6 +216,8 @@ def parser() -> argparse.ArgumentParser:
     selection(sp, "x86_64, aarch64 or all; repeat or comma-separate (default: this machine's)")
     sp.add_argument("--format", choices=["text", "json", "matrix"], default="text",
                     help="matrix: a GitHub Actions matrix, one job per build unit")
+    sp.add_argument("--max-jobs", type=int, metavar="N",
+                    help="matrix: spread the units over at most N jobs (default: one job per unit)")
     sp.set_defaults(func=cmd_plan)
 
     sp = sub.add_parser("build", help="build packages in containers into --out/<arch>/")
@@ -228,6 +229,9 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--refresh-image", action="store_true", help="rebuild the builder image")
     sp.add_argument("--no-source-cache", action="store_true",
                     help="do not keep downloaded sources in ~/.cache/archrepo/sources")
+    sp.add_argument("--ccache", metavar="DIR",
+                    help="compiler cache directory, one subdirectory per package (default: ~/.cache/archrepo/ccache)")
+    sp.add_argument("--no-ccache", action="store_true", help="build without a compiler cache")
     sp.add_argument("--keep-work", action="store_true", help="keep each package's build directory")
     sp.set_defaults(func=cmd_build)
 
@@ -255,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg = config_mod.load(ROOT, args.config)
         if args.command == "build" and args.jobs < 1:
             raise SystemExit("--jobs must be at least 1")
+        if args.command == "plan" and args.max_jobs is not None and args.max_jobs < 1:
+            raise SystemExit("--max-jobs must be at least 1")
         return args.func(args, cfg)
     except (ConfigError, PlanError, ContainerError, GitHubError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)

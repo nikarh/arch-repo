@@ -6,6 +6,7 @@
 #   /out       where the package files go (PKGDEST)
 #   /deps      package files built earlier in this run to install first (optional)
 #   /srcdest   a persistent source cache (SRCDEST, optional)
+#   /ccache    a persistent compiler cache for this package (optional)
 #   /published a list of release asset names (optional): when every file the
 #              recipe would build is in it, the build is skipped (exit 99)
 # Environment:
@@ -44,13 +45,17 @@ fi
 mkdir -p /etc/makepkg.conf.d
 {
   echo "PKGEXT='.pkg.tar.zst'"
+  echo "MAKEFLAGS='-j$(nproc)'"  # makepkg.conf leaves make serial
   [[ ${DEBUG_PACKAGES:-false} == true ]] || echo 'OPTIONS=("${OPTIONS[@]/#debug/!debug}")'
+  # makepkg puts ccache's compiler wrappers first in PATH
+  [[ ! -d /ccache ]] || ! command -v ccache >/dev/null || echo 'BUILDENV=("${BUILDENV[@]/#!ccache/ccache}")'
 } > /etc/makepkg.conf.d/zz-archrepo.conf
 
 cd /work
 as_user() { sudo -u "$user" -H "$@"; }
 makepkg_env=(PKGDEST=/out)
 [[ ! -d /srcdest ]] || makepkg_env+=(SRCDEST=/srcdest)
+[[ ! -d /ccache ]] || makepkg_env+=(CCACHE_DIR=/ccache CCACHE_MAXSIZE=1G)
 mkpkg() { as_user env "${makepkg_env[@]}" makepkg --noprogressbar "$@"; }
 
 # makepkg verifies signed sources against validpgpkeys, so the build user's
@@ -86,3 +91,6 @@ fi
 
 echo "==> makepkg"
 mkpkg --syncdeps --noconfirm --force --cleanbuild
+if [[ -d /ccache ]] && command -v ccache >/dev/null; then
+  as_user env CCACHE_DIR=/ccache ccache --show-stats --verbose | grep -E 'Hits|Misses|Cache size' || true
+fi

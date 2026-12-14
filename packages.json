@@ -101,8 +101,7 @@
     "wayfreeze",
     {
       "id": "waybar",
-      "keep_only_latest": true,
-      "always_rebuild": true
+      "keep_only_latest": true
     },
     "xterm-alacritty-symlink",
     "xorg-on-input-hierarchy-change"
