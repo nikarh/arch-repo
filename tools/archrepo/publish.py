@@ -53,7 +53,7 @@ class Decision:
 
 
 def decide(files: list[Path], state: dict, assets: set[str],
-           keep_only_latest: Callable[[str], bool], sources: dict[str, dict[str, str]] | None = None,
+           prune: Callable[[str], bool], sources: dict[str, dict[str, str]] | None = None,
            replace: bool = False) -> Decision:
     """Which built files to upload and which old assets to delete.
     A version already published is skipped; when it was published with
@@ -85,7 +85,7 @@ def decide(files: list[Path], state: dict, assets: set[str],
             d.replaced.append(path.name)
         d.upload.append(path)
         packages[f.pkgname] = {"version": f.version, "sha256": digest, "filename": path.name}
-        if keep_only_latest(f.pkgname):
+        if prune(f.pkgname):
             for name in assets:
                 base = name.removesuffix(".sig")
                 old = srcinfo.parse_pkgfile(base)
@@ -205,14 +205,14 @@ def _upload_db(rel: Release, repo: Path, name: str, signer: Signer | None) -> No
 
 
 def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: Path,
-            keep_only_latest: Callable[[str], bool], *, dry_run: bool, reindex: bool, replace: bool = False) -> None:
+            prune: Callable[[str], bool], *, dry_run: bool, reindex: bool, replace: bool = False) -> None:
     files = sorted(p for p in dist.glob("*.pkg.tar.*") if not p.name.endswith(".sig"))
     print(f"==> {tag(arch)}: {len(files)} package files in {dist}", flush=True)
     with tempfile.TemporaryDirectory(prefix="archrepo-publish-") as tmp_str:
         tmp = Path(tmp_str)
         rel = Release(gh, arch, create=not dry_run)
         state = rel.state(tmp)
-        decision = decide(files, state, set(rel.assets), keep_only_latest, read_sources(dist), replace)
+        decision = decide(files, state, set(rel.assets), prune, read_sources(dist), replace)
         state_changed = decision.state.get("packages") != state.get("packages", {})
         for line in decision.skipped:
             print(f"  skip {line}")

@@ -65,7 +65,7 @@ def _github(require_token: bool = False) -> GitHub:
 
 def _plans(args: argparse.Namespace, cfg: Config, arches: list[str]) -> list[tuple[ArchPlan, set[str] | None]]:
     requested = _packages(args.packages, cfg)
-    gh = None if args.no_release_check else _github()
+    gh = None if args.offline else _github()
     out = []
     for arch in arches:
         published, state = None, None
@@ -75,7 +75,7 @@ def _plans(args: argparse.Namespace, cfg: Config, arches: list[str]) -> list[tup
             with tempfile.TemporaryDirectory(prefix="archrepo-plan-") as tmp:
                 state = rel.state(Path(tmp))
         graph = build_graph(cfg, arch)
-        out.append((make_plan(graph, requested, published, with_deps=not args.no_deps, force=args.force,
+        out.append((make_plan(graph, requested, published, with_deps=not args.no_deps, rebuild=args.rebuild,
                               state=state, resolver=vcs.resolve_many), published))
     return out
 
@@ -153,12 +153,12 @@ def cmd_build(args: argparse.Namespace, cfg: Config) -> int:
     return 1 if failed else 0
 
 
-def _keep_only_latest(cfg: Config, arch: str):
+def _prune(cfg: Config, arch: str):
     owner: dict[str, bool] = {}
     for package in cfg.for_arch(arch):
         info = srcinfo.load(package.path)
         for name in info.pkgnames(arch):
-            owner[name] = owner[f"{name}-debug"] = package.keep_only_latest
+            owner[name] = owner[f"{name}-debug"] = package.prune
 
     def lookup(pkgname: str) -> bool:
         if pkgname not in owner:
@@ -172,7 +172,7 @@ def cmd_publish(args: argparse.Namespace, cfg: Config) -> int:
     engine = _engine_or_none(args.engine)  # without one, repo-add runs on the host
     dist = Path(args.dist).resolve()
     for arch in _arches(args.arch, [a for a in ARCHES if (dist / a).is_dir()]):
-        publish_mod.publish(gh, engine, cfg.name, arch, dist / arch, _keep_only_latest(cfg, arch),
+        publish_mod.publish(gh, engine, cfg.name, arch, dist / arch, _prune(cfg, arch),
                             dry_run=args.dry_run, reindex=args.reindex, replace=args.replace)
     return 0
 
@@ -205,11 +205,11 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("packages", nargs="*", metavar="PACKAGE",
                         help="package ids (default: all); commas also separate")
         sp.add_argument("-a", "--arch", action="append", help=arch_help)
-        sp.add_argument("--force", action="store_true",
+        sp.add_argument("--rebuild", action="store_true",
                         help="build the named packages (or all) even when their version is published")
         sp.add_argument("--no-deps", action="store_true",
                         help="do not add local dependencies; they are installed from the published repo")
-        sp.add_argument("--no-release-check", action="store_true",
+        sp.add_argument("--offline", action="store_true",
                         help="do not ask GitHub what is published: build everything selected")
 
     sp = sub.add_parser("validate", help="check packages.toml and the recipes")

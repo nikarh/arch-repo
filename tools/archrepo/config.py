@@ -8,15 +8,9 @@ from pathlib import Path
 
 ARCHES = ("x86_64", "aarch64")
 
-_REPO_KEYS = {"name", "arches"}
-_PACKAGE_KEYS = {
-    "path",
-    "arches",
-    "keep_only_latest",
-    "debug_packages",
-    "heavy",
-    "extra_build_deps",
-}
+_REPO_KEYS = {"name", "arch"}
+_FLAGS = ("prune", "debug", "heavy")
+_PACKAGE_KEYS = {"arch", *_FLAGS}
 
 
 class ConfigError(Exception):
@@ -26,16 +20,14 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class Package:
     id: str
-    path: Path
-    arches: tuple[str, ...]
+    path: Path  # the recipe: packages/<id>
+    arch: tuple[str, ...]
     # Publishing a new version deletes the release's older files of the package.
-    keep_only_latest: bool = False
+    prune: bool = False
     # Keep makepkg's automatic -debug split packages.
-    debug_packages: bool = False
+    debug: bool = False
     # A long compile: in CI it gets a job of its own (with its build tree).
     heavy: bool = False
-    # Arch packages installed before makepkg, for recipes missing a makedepends.
-    extra_build_deps: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -51,7 +43,7 @@ class Config:
         raise ConfigError(f"unknown package: {package_id}")
 
     def for_arch(self, arch: str) -> list[Package]:
-        return [p for p in self.packages if arch in p.arches]
+        return [p for p in self.packages if arch in p.arch]
 
 
 def _expect(cond: bool, message: str) -> None:
@@ -84,7 +76,7 @@ def load(root: Path, file: Path | None = None) -> Config:
     _expect(not unknown, f"repo: unknown keys {sorted(unknown)}")
     name = repo.get("name")
     _expect(isinstance(name, str) and name != "", "repo.name must be a non-empty string")
-    default_arches = _str_list(repo.get("arches", ["x86_64"]), "repo.arches")
+    default_arch = _str_list(repo.get("arch", ["x86_64"]), "repo.arch")
 
     entries = data.get("packages")
     _expect(isinstance(entries, dict), "[packages] is missing")
@@ -93,26 +85,18 @@ def load(root: Path, file: Path | None = None) -> Config:
     for pid, entry in entries.items():
         _expect(isinstance(entry, dict), f"{pid}: must be a table of options, {{}} for none")
         unknown = set(entry) - _PACKAGE_KEYS
-        _expect(not unknown, f"{pid}: unknown keys {sorted(unknown)}")
+        _expect(not unknown, f"{pid}: unknown keys {sorted(unknown)} (known: {', '.join(sorted(_PACKAGE_KEYS))})")
 
-        arches = _str_list(entry.get("arches", list(default_arches)), f"{pid}.arches")
-        bad = set(arches) - set(ARCHES)
-        _expect(not bad, f"{pid}: unsupported arches {sorted(bad)} (supported: {', '.join(ARCHES)})")
+        arch = _str_list(entry.get("arch", list(default_arch)), f"{pid}.arch")
+        bad = set(arch) - set(ARCHES)
+        _expect(not bad, f"{pid}: unsupported arch {sorted(bad)} (supported: {', '.join(ARCHES)})")
 
         flags = {}
-        for key in ("keep_only_latest", "debug_packages", "heavy"):
+        for key in _FLAGS:
             value = entry.get(key, False)
             _expect(isinstance(value, bool), f"{pid}.{key} must be true or false")
             flags[key] = value
 
-        packages.append(
-            Package(
-                id=pid,
-                path=root / entry.get("path", f"packages/{pid}"),
-                arches=arches,
-                extra_build_deps=_str_list(entry.get("extra_build_deps", []), f"{pid}.extra_build_deps"),
-                **flags,
-            )
-        )
+        packages.append(Package(id=pid, path=root / "packages" / pid, arch=arch, **flags))
 
     return Config(root=root, name=name, packages=tuple(packages))

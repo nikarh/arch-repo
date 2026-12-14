@@ -118,12 +118,12 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan.units(), [["a", "c"], ["b"], ["d"]])
         self.assertEqual(plan.items["d"].status, Status.CHECK)
 
-    def test_force(self):
+    def test_rebuild(self):
         repo = Repo({"a": {}, "b": {}})
         published = {"a-1-1-x86_64.pkg.tar.zst", "b-1-1-x86_64.pkg.tar.zst"}
         self.assertEqual([i.status for i in repo.plan(published=published).items.values()],
                          [Status.PUBLISHED, Status.PUBLISHED])
-        forced = repo.plan(["a"], published=published, force=True)
+        forced = repo.plan(["a"], published=published, rebuild=True)
         self.assertEqual(forced.items["a"].status, Status.BUILD)
         self.assertNotIn("b", forced.items)
 
@@ -160,7 +160,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(status["unrecorded"], (Status.CHECK, "no source commits recorded"))
         self.assertEqual(status["offline"], (Status.CHECK, "timed out"))
         self.assertEqual(sorted(asked), ["moved", "offline", "same"])  # only packages with a usable record
-        forced = repo.plan(["same"], published=published, state=state, resolver=resolver, force=True)
+        forced = repo.plan(["same"], published=published, state=state, resolver=resolver, rebuild=True)
         self.assertEqual(forced.items["same"].status, Status.BUILD)
 
     def test_jobs(self):
@@ -208,12 +208,12 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(key["h"], "h")
         files = {f"{p}-1-1-x86_64.pkg.tar.zst" for p in ("a", "b", "c", "h", "x", "y")}
         for building in (["c"], ["a"], ["a", "b"], ["x"], ["x", "h"], ["y"]):
-            partial = jobs([repo.plan(building, published=files, force=True)], 4)
+            partial = jobs([repo.plan(building, published=files, rebuild=True)], 4)
             self.assertEqual(len(partial), 1, building)  # units of one tree share a job
             self.assertEqual(partial[0].cache, key[building[0]], building)
 
     def test_arch_excluded_by_pkgbuild(self):
-        repo = Repo({"a": {"arch": ["aarch64"], "entry": {"id": "a", "arches": ["x86_64"]}}})
+        repo = Repo({"a": {"arch": ["aarch64"], "entry": {"id": "a", "arch": ["x86_64"]}}})
         graph = build_graph(repo.config, "x86_64")
         self.assertEqual(graph.unsupported, ["a"])
 
@@ -243,7 +243,7 @@ class PublishDecisionTest(unittest.TestCase):
             "c": {"version": "1-1", "sha256": "other", "filename": changed.name},
         }}
         assets = {"a-1-1-x86_64.pkg.tar.zst", "a-1-1-x86_64.pkg.tar.zst.sig", same.name, changed.name}
-        d = publish.decide([new, same, changed], state, assets, keep_only_latest=lambda n: n == "a")
+        d = publish.decide([new, same, changed], state, assets, prune=lambda n: n == "a")
         self.assertEqual(d.upload, [new])
         self.assertEqual(d.delete, {"a-1-1-x86_64.pkg.tar.zst", "a-1-1-x86_64.pkg.tar.zst.sig"})
         self.assertEqual(d.state["packages"]["a"]["version"], "2-1")
@@ -254,9 +254,9 @@ class PublishDecisionTest(unittest.TestCase):
             f = Path(tmp) / "a-1-1-x86_64.pkg.tar.zst"
             f.write_bytes(b"rebuilt")
             state = {"packages": {"a": {"version": "1-1", "sha256": "old", "filename": f.name}}}
-            kept = publish.decide([f], state, {f.name}, keep_only_latest=lambda n: True)
+            kept = publish.decide([f], state, {f.name}, prune=lambda n: True)
             self.assertEqual(kept.upload, [])
-            d = publish.decide([f], state, {f.name, f"{f.name}.sig"}, keep_only_latest=lambda n: True, replace=True)
+            d = publish.decide([f], state, {f.name, f"{f.name}.sig"}, prune=lambda n: True, replace=True)
             self.assertEqual((d.upload, d.replaced, d.delete), ([f], [f.name], set()))
             self.assertEqual(d.state["packages"]["a"]["sha256"], publish.sha256(f))
 
@@ -266,7 +266,7 @@ class PublishDecisionTest(unittest.TestCase):
             f.write_bytes(b"zst")
             old = "a-1-1-any.pkg.tar.xz"
             state = {"packages": {"a": {"version": "1-1", "sha256": "xz", "filename": old}}}
-            d = publish.decide([f], state, {old, f"{old}.sig"}, keep_only_latest=lambda n: False)
+            d = publish.decide([f], state, {old, f"{old}.sig"}, prune=lambda n: False)
             self.assertEqual((d.upload, d.delete), ([f], {old, f"{old}.sig"}))
             self.assertEqual(d.state["packages"]["a"]["filename"], f.name)
 
@@ -281,7 +281,7 @@ class PublishDecisionTest(unittest.TestCase):
             assets = {"a-1-1-x86_64.pkg.tar.zst", "b-1-1-x86_64.pkg.tar.zst"}
             sources = {new.name: {"a": "c2"}, "b-1-1-x86_64.pkg.tar.zst": {"b": "c1"},
                        "b-0-1-x86_64.pkg.tar.zst": {"b": "c0"}}  # another version: ignored
-            d = publish.decide([new], state, assets, keep_only_latest=lambda n: False, sources=sources)
+            d = publish.decide([new], state, assets, prune=lambda n: False, sources=sources)
             self.assertEqual(d.state["packages"]["a"]["commits"], {"a": "c2"})
             self.assertEqual(d.state["packages"]["b"]["commits"], {"b": "c1"})  # skipped build, recorded
 
@@ -289,7 +289,7 @@ class PublishDecisionTest(unittest.TestCase):
         f = self.file("w-1.4.0-1-x86_64.pkg.tar.zst")
         state = {"packages": {"w": {"version": "1:4.0-1", "sha256": publish.sha256(f),
                                     "filename": "w-1:4.0-1-x86_64.pkg.tar.zst"}}}
-        d = publish.decide([f], state, {f.name}, keep_only_latest=lambda n: False)
+        d = publish.decide([f], state, {f.name}, prune=lambda n: False)
         self.assertEqual(d.upload, [])
         self.assertEqual(d.skipped, ["w 1.4.0-1: unchanged"])
 
@@ -313,12 +313,12 @@ class ConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "packages.toml").write_text(
-                '[repo]\nname = "t"\narches = ["x86_64"]\n\n[packages]\nplain = {}\n'
-                '"with.dot" = { heavy = true, arches = ["x86_64", "aarch64"] }  # comment\n')
+                '[repo]\nname = "t"\narch = ["x86_64"]\n\n[packages]\nplain = {}\n'
+                '"with.dot" = { heavy = true, arch = ["x86_64", "aarch64"] }  # comment\n')
             cfg = config.load(root)
             self.assertEqual([p.id for p in cfg.packages], ["plain", "with.dot"])
             self.assertTrue(cfg.package("with.dot").heavy)
-            self.assertEqual(cfg.package("with.dot").arches, ("x86_64", "aarch64"))
+            self.assertEqual(cfg.package("with.dot").arch, ("x86_64", "aarch64"))
             self.assertEqual(cfg.package("plain").path, root / "packages/plain")
 
 
@@ -406,7 +406,7 @@ class PublishTest(PackageFiles, unittest.TestCase):
             publish.publish(gh, None, "t", "x86_64", dist, lambda n: n == "a", dry_run=False, reindex=False)
             names = gh.names("repo-x86_64")
             self.assertIn("a-2-1-any.pkg.tar.zst", names)
-            self.assertNotIn("a-1-1-any.pkg.tar.zst", names)  # keep_only_latest
+            self.assertNotIn("a-1-1-any.pkg.tar.zst", names)  # prune
 
             rel = gh.releases["repo-x86_64"]
             db = next(a for a in rel["assets"] if a["name"] == "t.db")

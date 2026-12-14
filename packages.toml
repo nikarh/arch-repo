@@ -1,57 +1,55 @@
-# The pacman repo and the packages archrepo builds. Options per package (all optional):
-#   arches            architectures to build for, instead of [repo].arches
-#   path              the recipe directory, instead of packages/<id>
-#   keep_only_latest  publishing a new version deletes the older files from the release
-#   heavy             a long compile: a CI job of its own (cold build times in comments)
-#   debug_packages    keep makepkg's -debug split packages
-#   extra_build_deps  packages installed before makepkg
+# The pacman repo and the packages archrepo builds (the recipe is packages/<id>). Options, all optional:
+#   arch   architectures to build for, instead of [repo].arch
+#   prune  publishing a new version deletes the package's older files from the release
+#   heavy  a long compile: a CI job of its own (cold build times in comments)
+#   debug  keep makepkg's -debug split packages
 
 [repo]
 name = "nikarh"
-arches = ["x86_64"]
+arch = ["x86_64"]
 
 [packages]
-beszel-agent = { arches = ["x86_64", "aarch64"] }
+beszel-agent = { arch = ["x86_64", "aarch64"] }
 brie = {}
 broadcom-bt-firmware = {}
 cemu = { heavy = true }  # ~7 min cold
 chromium-widevine = {}
 code-features = {}
 code-marketplace = {}
-cursor = { keep_only_latest = true }
-dotool-git = { keep_only_latest = true }
-downgrade = { arches = ["x86_64", "aarch64"] }
-dracula-cursors-git = { keep_only_latest = true }
+cursor = { prune = true }
+dotool-git = { prune = true }
+downgrade = { arch = ["x86_64", "aarch64"] }
+dracula-cursors-git = { prune = true }
 dracula-gtk-theme = {}
-dracula-icons-git = { keep_only_latest = true }
+dracula-icons-git = { prune = true }
 env-secrets = {}
 eparakstitajs3 = {}
 epson-inkjet-printer-escpr = {}
 gtk2 = { heavy = true }  # ~5 min cold
-it87-dkms-git = { keep_only_latest = true }
+it87-dkms-git = { prune = true }
 joystickwake = {}
-kvantum-theme-dracula-git = { keep_only_latest = true }
+kvantum-theme-dracula-git = { prune = true }
 latvia-eid-middleware = {}
 libva-headless = {}
 micro-locker = {}
-openscad-bosl2-git = { keep_only_latest = true }
-openscad-git = { keep_only_latest = true, heavy = true }  # ~15 min cold
-opensnitch-git = { keep_only_latest = true }
+openscad-bosl2-git = { prune = true }
+openscad-git = { prune = true, heavy = true }  # ~15 min cold
+opensnitch-git = { prune = true }
 "openssl-1.0" = { heavy = true }  # ~4 min cold
-plymouth-theme-minimal-dark-git = { keep_only_latest = true }
+plymouth-theme-minimal-dark-git = { prune = true }
 pw-sinksource-status = {}
 qdirstat = { heavy = true }  # ~4 min cold
 qt5-location = { heavy = true }  # ~6 min cold
 qt5-sensors = {}
 qt5-webchannel = {}
-quickemu-git = { keep_only_latest = true }
+quickemu-git = { prune = true }
 shikane = {}
 sunshine = {}
 sway-nvidia-session = {}
-systemd-boot-pacman-hook = { arches = ["x86_64", "aarch64"] }
+systemd-boot-pacman-hook = { arch = ["x86_64", "aarch64"] }
 ttf-nanum = {}
 voxtype = {}
-waybar = { keep_only_latest = true, heavy = true }  # ~4 min cold
+waybar = { prune = true, heavy = true }  # ~4 min cold
 wayfreeze = {}
 xorg-on-input-hierarchy-change = {}
 xpadneo-dkms = {}

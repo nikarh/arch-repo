@@ -7,7 +7,7 @@ on:
         description: 'Package ids to build, comma or space separated (empty: everything the releases lack)'
         required: false
         default: ''
-      force:
+      rebuild:
         description: 'Build the named packages (or all) even when their version is published (a published version is not replaced)'
         type: boolean
         default: false
@@ -50,11 +50,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ inputs.packages }}
-          FORCE: ${{ (inputs.force || inputs.replace) && '--force' || '' }}
+          REBUILD: ${{ (inputs.rebuild || inputs.replace) && '--rebuild' || '' }}
           MAX_JOBS: ${{ inputs.max_jobs || vars.MAX_BUILD_JOBS || '18' }}
         run: |
           # shellcheck disable=SC2086 # package ids are split on purpose
-          matrix=$(./archrepo plan --arch all --format matrix --max-jobs "$MAX_JOBS" $FORCE $PACKAGES)
+          matrix=$(./archrepo plan --arch all --format matrix --max-jobs "$MAX_JOBS" $REBUILD $PACKAGES)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "max_jobs=$MAX_JOBS" >> "$GITHUB_OUTPUT"
 
@@ -86,12 +86,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ matrix.packages }}
-          FORCE: ${{ (inputs.force || inputs.replace) && '--force' || '' }}
+          REBUILD: ${{ (inputs.rebuild || inputs.replace) && '--rebuild' || '' }}
           ARCH: ${{ matrix.arch }}
           CCACHE: ${{ runner.temp }}/ccache
         run: |
           # shellcheck disable=SC2086
-          ./archrepo build --arch "$ARCH" --jobs 2 --retries 2 --no-source-cache --ccache "$CCACHE" $FORCE $PACKAGES
+          ./archrepo build --arch "$ARCH" --jobs 2 --retries 2 --no-source-cache --ccache "$CCACHE" $REBUILD $PACKAGES
 
       # Only when something was compiled: a run that skipped every package
       # would store a copy of the same cache.

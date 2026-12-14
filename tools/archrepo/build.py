@@ -123,8 +123,7 @@ class Builder:
         if self.published is not None and self.plan.items[node.id].status == Status.CHECK:
             (work / "published").write_text("".join(f"{n}\n" for n in sorted(self.published)))
             mounts[work / "published"] = "/published:ro"
-        env = {"DEBUG_PACKAGES": str(node.package.debug_packages).lower(),
-               "EXTRA_DEPS": " ".join(node.package.extra_build_deps)}
+        env = {"DEBUG_PACKAGES": str(node.package.debug).lower()}
         if self.opts.repo_url:
             env |= {"REPO_NAME": self.opts.repo_name, "REPO_URL": self.opts.repo_url}
 
@@ -150,7 +149,7 @@ class Builder:
         if node.vcs:
             return None
         expected = set(node.info.filenames(self.arch))
-        actual = {n for n in built if not (node.package.debug_packages and "-debug-" in n)}
+        actual = {n for n in built if not (node.package.debug and "-debug-" in n)}
         if actual != expected:
             return (f".SRCINFO is stale: built {', '.join(sorted(actual))}; "
                     f".SRCINFO says {', '.join(sorted(expected))} (run makepkg --printsrcinfo > .SRCINFO)")

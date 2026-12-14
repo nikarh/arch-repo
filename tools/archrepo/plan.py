@@ -18,7 +18,7 @@ class PlanError(Exception):
 
 
 class Status(StrEnum):
-    BUILD = "build"  # the release lacks this version, or a build is forced
+    BUILD = "build"  # the release lacks this version, or a rebuild is asked for
     CHECK = "check"  # VCS package: the build fetches it, then skips it if published
     PUBLISHED = "published"  # the release has every file of this version
 
@@ -264,15 +264,15 @@ def recorded_commits(node: Node, arch: str, state: dict, published: set[str]) ->
     return records[0], ""
 
 
-def decide(node: Node, arch: str, published: set[str] | None, force: bool,
+def decide(node: Node, arch: str, published: set[str] | None, rebuild: bool,
            current: dict[str, str] | Exception | None = None,
            recorded: tuple[dict[str, str] | None, str] | None = None) -> tuple[Status, str]:
     """current: for a VCS package, its sources' commits now (or why they
     could not be looked up); recorded: what recorded_commits() returned."""
-    if force:
-        return Status.BUILD, "forced"
+    if rebuild:
+        return Status.BUILD, "rebuild"
     if published is None:
-        return Status.BUILD, "release not checked"
+        return Status.BUILD, "offline: release not checked"
     if node.vcs:
         commits, why = recorded or (None, "release state not read")
         if commits is None:
@@ -297,7 +297,7 @@ def make_plan(
     published: set[str] | None,
     *,
     with_deps: bool = True,
-    force: bool = False,
+    rebuild: bool = False,
     state: dict | None = None,
     resolver: Resolver | None = None,
 ) -> ArchPlan:
@@ -312,15 +312,15 @@ def make_plan(
         selected = {pid for pid in requested if pid in graph.nodes}
         if with_deps:
             selected = graph.closure(selected)
-        forced = set(requested) if force else set()
+        rebuilding = set(requested) if rebuild else set()
     else:
         selected = set(graph.nodes)
-        forced = selected if force else set()
+        rebuilding = selected if rebuild else set()
 
     recorded: dict[str, tuple[dict[str, str] | None, str]] = {}
     lookups: dict[str, list[srcinfo.GitSource]] = {}
     if published is not None and state is not None:
-        for pid in selected - forced:
+        for pid in selected - rebuilding:
             node = graph.nodes[pid]
             if not node.vcs:
                 continue
@@ -336,7 +336,7 @@ def make_plan(
     items = {}
     for pid in graph.order:
         if pid in selected:
-            status, reason = decide(graph.nodes[pid], graph.arch, published, pid in forced,
+            status, reason = decide(graph.nodes[pid], graph.arch, published, pid in rebuilding,
                                     current.get(pid), recorded.get(pid))
             items[pid] = Item(pid, status, reason)
     return ArchPlan(graph, items)

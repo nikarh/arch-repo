@@ -11,7 +11,6 @@
 #              recipe would build is in it, the build is skipped (exit 99)
 # Environment:
 #   REPO_NAME, REPO_URL  the published repo, for local dependencies not built in this run
-#   EXTRA_DEPS           packages to install before building
 #   DEBUG_PACKAGES       true to keep makepkg's -debug split packages
 set -euo pipefail
 export HOME=/root
@@ -32,7 +31,6 @@ fi
 
 echo "==> pacman -Syu"
 pacman -Syu --noconfirm --noprogressbar
-[[ -z ${EXTRA_DEPS:-} ]] || pacman -S --noconfirm --needed --noprogressbar $EXTRA_DEPS
 
 deps=()
 for f in /deps/*.pkg.tar.*; do [[ $f == *.sig ]] || deps+=("$f"); done

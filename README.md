@@ -49,7 +49,7 @@ Docker or Podman; every package builds in a clean Arch container.
 ```bash
 ./archrepo plan                      # what the release lacks, and the independent build units
 ./archrepo build -j 4                # build that, four packages at once, into dist/<arch>/
-./archrepo build --force cursor      # build cursor even though its version is published
+./archrepo build --rebuild cursor    # build cursor even though its version is published
 ./archrepo build --no-deps sunshine  # local dependencies come from the published repo instead
 ./archrepo validate --srcinfo        # packages.toml, the recipes, and stale .SRCINFO files
 ./archrepo publish --dry-run         # what publishing dist/ would upload and delete
@@ -58,7 +58,7 @@ Docker or Podman; every package builds in a clean Arch container.
 
 How a build is decided:
 - Every package's version comes from its `.SRCINFO`, so planning needs no container. A package builds when the
-  `repo-<arch>` release lacks its files, or with `--force`.
+  `repo-<arch>` release lacks its files, or with `--rebuild`.
 - VCS packages (a `pkgver()` function) only know their version after fetching their sources. Publishing records the
   commit of every git source in `state.json`; `plan` compares them with the remotes (`git ls-remote`, a few seconds
   for all) and skips a package whose commits and `pkgrel` are unchanged. A package without a record, or whose
@@ -89,34 +89,33 @@ new version), so a rebuild meant to reach them needs a new `pkgrel`.
 ```toml
 [repo]
 name = "nikarh"
-arches = ["x86_64"]
+arch = ["x86_64"]
 
 [packages]
 joystickwake = {}
-openscad-git = { keep_only_latest = true, heavy = true }  # comments are fine
-downgrade = { arches = ["x86_64", "aarch64"] }
+openscad-git = { prune = true, heavy = true }  # comments are fine
+downgrade = { arch = ["x86_64", "aarch64"] }
 "openssl-1.0" = {}  # a name with a dot is quoted
 ```
 
-- `repo.name`: the pacman repo name (`<name>.db`); `repo.arches`: architectures a package builds for by default
+- `repo.name`: the pacman repo name (`<name>.db`); `repo.arch`: architectures a package builds for by default
   (`x86_64`, `aarch64`).
 - Every package is a key of `[packages]` (the recipe is `packages/<id>`), with a table of options, `{}` for none:
-  - `arches`: overrides `repo.arches`. A package whose PKGBUILD `arch=()` excludes an architecture is skipped there.
-  - `path`: the recipe directory, instead of `packages/<id>`.
-  - `keep_only_latest`: publishing a new version deletes the older files of the package from the release.
-  - `debug_packages`: keep makepkg's automatic `-debug` split packages (dropped by default).
+  - `arch`: overrides `repo.arch`. A package whose PKGBUILD `arch=()` excludes an architecture is skipped there.
+  - `prune`: publishing a new version deletes the older files of the package from the release.
+  - `debug`: keep makepkg's automatic `-debug` split packages (dropped by default).
   - `heavy`: a long compile. In CI its unit (it plus the local dependencies built with it) gets a job of its own; the
     other units share the remaining jobs.
-  - `extra_build_deps`: packages installed before `makepkg`, for recipes missing a `makedepends`.
 - Recipes may not depend on or run `bun`, `node`, `npm`, `pnpm` or `yarn`; `validate` rejects them.
 
 ### Workflows
 
 - `Build and Publish Pacman Repo`, nightly and by hand: plan, spread the build units over at most `max_jobs` jobs
-  (input, else the `MAX_BUILD_JOBS` repository variable, else 18, under the free plan's 20 concurrent jobs), then publish everything that built (also when some
-  units failed). By hand it also takes `packages`, `force`, `replace` (force, then publish in place of the published files
-  of the same version: `publish --replace`) and `publish` (off: the publish job is a dry run). Each job keeps a compiler cache (ccache) in
-  the Actions cache; a unit lands in the same job every run, so its cache follows it.
+  (input, else the `MAX_BUILD_JOBS` repository variable, else 18, under the free plan's 20 concurrent jobs), then
+  publish everything that built (also when some units failed). By hand it also takes `packages`, `rebuild`, `replace`
+  (rebuild, then publish in place of the published files of the same version: `publish --replace`) and `publish`
+  (off: the publish job is a dry run). Each job keeps a compiler cache (ccache) in the Actions cache; a dependency
+  tree lands in the same job every run, so its cache follows it.
 - `Remove Packages From Repo Releases`: runs `./archrepo remove`.
 - `CI`: unit tests (`tools/tests`) and `./archrepo validate --srcinfo` on every push and pull request.
 
