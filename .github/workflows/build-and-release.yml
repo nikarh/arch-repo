@@ -155,7 +155,7 @@ jobs:
           GPG_PRIVATE_KEY_B64: ${{ secrets.PACMAN_GPG_PRIVATE_KEY_B64 }}
           GPG_KEY_ID: ${{ secrets.PACMAN_GPG_KEY_ID }}
           GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
-          DRY_RUN: ${{ (github.event_name == 'schedule' || inputs.publish) && '' || '--dry-run' }}
+          DRY_RUN: ${{ !(github.event_name == 'schedule' || inputs.publish) && '--dry-run' || '' }}
           REPLACE: ${{ inputs.replace && '--replace' || '' }}
         run: |
           # shellcheck disable=SC2086 # empty flags drop out
