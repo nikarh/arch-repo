@@ -36,98 +36,77 @@ sudo pacman-key --lsign-key BA62FFDA500B760F
 ## Use it as a template to have your own Archlinux Repository
 
 1. Fork or clone this repository.
-2. Edit `packages.json`.
-3. Replace/remove example custom packages in `packages/`.
-4. Enable GitHub Actions in your repo.
-5. Run the workflow manually once (`Build and Publish Pacman Repo`).
-6. Add your own repo URL in `pacman.conf`.
+2. Edit `packages.json`, and replace the recipes in `packages/` with yours.
+3. Enable GitHub Actions in your repo.
+4. Run the `Build and Publish Pacman Repo` workflow once.
+5. Add your own repo URL in `pacman.conf`.
 
-For faster checks, manual workflow runs support an optional `package` input.
-Set it to a package `id`, or a comma/newline separated list of package `id`s, from `packages.json` to build only those packages.
-Manual runs also support `publish` (default `true`). For bulk rebuild dispatches, set `publish=false` and run one final publish-enabled workflow at the end.
-There is also a manual workflow named `Remove Packages From Repo Releases` that accepts comma or newline separated package names and removes them from every `repo-*` release, including package assets, repo metadata, and `state.json`.
+## `archrepo`
 
-### `packages.json` structure
+`./archrepo` builds and publishes the repo, the same way on your machine and in CI. It needs Python 3.11+ and
+Docker or Podman; every package builds in a clean Arch container.
+
+```bash
+./archrepo plan                      # what the release lacks, and the independent build units
+./archrepo build -j 4                # build that, four packages at once, into dist/<arch>/
+./archrepo build --force cursor      # build cursor even though its version is published
+./archrepo build --no-deps sunshine  # local dependencies come from the published repo instead
+./archrepo validate --srcinfo        # packages.json, the recipes, and stale .SRCINFO files
+./archrepo publish --dry-run         # what publishing dist/ would upload and delete
+./archrepo remove foo bar            # take packages out of every release and its database
+```
+
+How a build is decided:
+- Every package's version comes from its `.SRCINFO`, so planning needs no container. A package builds when the
+  `repo-<arch>` release lacks its files, or with `--force`.
+- VCS packages (a `pkgver()` function) only know their version after fetching their sources: they are always
+  scheduled, and the build fetches, resolves `pkgver()`, and skips the package if that version is published.
+- Selecting packages adds their local dependencies (matched by `pkgname` and `provides` in `.SRCINFO`);
+  a dependency the release already has is installed from it rather than rebuilt.
+- A build whose files differ from what `.SRCINFO` says fails: a stale `.SRCINFO` would break the release check.
+
+Parallelism: the packages to build split into units, each a package plus the local dependencies built with it.
+Units are independent. CI runs one job per unit (`plan --format matrix`) on its own runner; locally, `-j N` runs
+up to N packages at once, each starting when its dependencies have finished. Logs go to `dist/logs/<arch>/`, and
+downloaded sources are kept in `~/.cache/archrepo/sources/`.
+
+Building the other architecture locally runs under qemu (`qemu-user-static-binfmt`).
+
+Publishing adds the new files to the release's existing database with `repo-add`, signs them when the GPG secrets
+are set, and records every package's version and sha256 in the release's `state.json`. A version already published
+is never replaced: a rebuild needs a new `pkgrel`.
+
+### `packages.json`
 
 ```json
 {
-  "repo": {
-    "name": "your-repo-name",
-    "prebuild_skip_existing_version": true,
-    "same_version_rebuild_policy": "warn_skip_upload",
-    "build_auto_debug_packages": false,
-    "default_arches": ["x86_64"]
-  },
+  "repo": { "name": "nikarh", "arches": ["x86_64"] },
   "packages": [
-    "broadcom-bt-firmware",
-    {
-      "id": "openscad-git",
-      "arches": ["x86_64"],
-      "prebuild_skip_existing_version": false,
-      "same_version_rebuild_policy": "force_upload",
-      "build_auto_debug_packages": false,
-      "cleanup_old_versions": true
-    },
-    {
-      "id": "voxtype",
-      "arches": ["x86_64"],
-      "extra_build_deps": ["vulkan-icd-loader", "vulkan-headers"]
-    }
+    "joystickwake",
+    { "id": "openscad-git", "keep_only_latest": true },
+    { "id": "downgrade", "arches": ["x86_64", "aarch64"] },
+    { "id": "waybar", "always_rebuild": true }
   ]
 }
 ```
 
-Field notes:
-- `repo.name`: pacman repo name (`<name>.db`, `<name>.files`)
-- `repo.default_arches` (global, default `["x86_64"]`):
-  - Default arch list applied when a package does not define `arches`.
-- `repo.prebuild_skip_existing_version` (default `true`):
-  - If release `repo-$arch` already has assets for the resolved package version, skip rebuilding that package.
-- `repo.same_version_rebuild_policy` (global, default `warn_skip_upload`):
-  - `warn_skip_upload`: if a rebuild produced same `pkgver-pkgrel` but different hash, warn and do not upload.
-  - `force_upload` is intentionally not supported globally.
-- `repo.build_auto_debug_packages` (global, default `false`):
-  - Controls makepkg automatic debug split packages (`*-debug` auto-generated by debug options).
-  - `false` disables auto-generated debug packages by default.
-- `packages[]`:
-  - A string entry is a package id built from `packages/<id>`.
-  - An object entry must include `id` and may include per-package overrides.
-- `packages[].id`:
-  - Required stable package identifier for object entries.
-- `packages[].arches` (optional): per-package arch override. Omit it to use `repo.default_arches`.
-- `packages[].path` (optional):
-  - Override the default local source directory `packages/<id>`.
-- `packages[].prebuild_skip_existing_version` (optional): per-package override for pre-build skip behavior
-- `packages[].same_version_rebuild_policy` (optional):
-  - `warn_skip_upload`: warn and skip upload when same version hash changes
-  - `force_upload`: force replace package even when version is unchanged
-- `packages[].extra_build_deps` (optional):
-  - Extra Arch packages installed in the build container before running `makepkg`.
-  - Useful when upstream PKGBUILD is missing some `makedepends`.
-- `packages[].build_auto_debug_packages` (optional):
-  - Per-package override for automatic debug split package generation.
-  - This only controls makepkg auto-generated debug subpackages; explicit package names (including legitimate names ending with `-debug`) are not filtered out by name.
-- `packages[].cleanup_old_versions` (optional):
-  - When `true`, publishing a rebuilt package removes older release assets for the same package name before uploading the new version.
-  - Useful for rolling packages such as `*-git` where you only want the latest published version kept in the release-backed repo.
-- All package recipes are local. The build never clones AUR repositories, queries AUR metadata, or installs an AUR helper as build tooling.
-- Vendored dependency packages should be listed in `packages.json` before packages that need them.
-  - Filtered builds expand configured local dependencies using vendored `.SRCINFO` metadata when dependency names match configured package names or `provides`.
-- `scripts/validate-vendored-packages.sh` rejects vendored recipes that declare `bun`, `nodejs`, `npm`, `pnpm`, or `yarn` dependencies, or run Node/Bun package-manager commands from packaging files.
-- If a package PKGBUILD declares `validpgpkeys`, build automatically tries to import those keys before source verification.
-- If a package is listed for an arch but PKGBUILD does not support that arch, it is skipped with a warning for that arch build.
-- If a PKGBUILD defines `pkgver()` (VCS packages), sources are fetched and `pkgver()` is resolved before the release-aware skip check, so `-git` packages rebuild only when upstream changes.
+- `repo.name`: the pacman repo name (`<name>.db`); `repo.arches`: architectures a package builds for by default
+  (`x86_64`, `aarch64`).
+- A package is its id (the recipe is `packages/<id>`), or an object with `id` and any of:
+  - `arches`: overrides `repo.arches`. A package whose PKGBUILD `arch=()` excludes an architecture is skipped there.
+  - `path`: the recipe directory, instead of `packages/<id>`.
+  - `keep_only_latest`: publishing a new version deletes the older files of the package from the release.
+  - `always_rebuild`: build even when the version is published.
+  - `debug_packages`: keep makepkg's automatic `-debug` split packages (dropped by default).
+  - `extra_build_deps`: packages installed before `makepkg`, for recipes missing a `makedepends`.
+- Recipes may not depend on or run `bun`, `node`, `npm`, `pnpm` or `yarn`; `validate` rejects them.
 
-Behavior summary:
-- Default behavior (`prebuild_skip_existing_version: true`): no unnecessary rebuilds if same-version asset already exists in release.
-- Variant 2: set `prebuild_skip_existing_version: false`, keep `same_version_rebuild_policy: warn_skip_upload`.
-- Variant 3: same as Variant 2, but set package override `same_version_rebuild_policy: force_upload`.
+### Workflows
 
-### Custom package layout
-
-Each local package should have at least:
-- `packages/<pkg>/PKGBUILD`
-- any files referenced by that PKGBUILD
+- `Build and Publish Pacman Repo`, nightly and by hand: plan, one build job per unit, then publish everything that
+  built (also when some units failed). By hand it takes `packages`, `force` and `publish`.
+- `Remove Packages From Repo Releases`: runs `./archrepo remove`.
+- `CI`: unit tests (`tools/tests`) and `./archrepo validate --srcinfo` on every push and pull request.
 
 ### Dependabot auto-merge
 
@@ -173,40 +152,6 @@ Set these repository secrets:
 - `PACMAN_GPG_PRIVATE_KEY_B64`: output of the export command above
 - `PACMAN_GPG_KEY_ID`: your key ID (example: `ABCDEF1234567890`)
 - `PACMAN_GPG_PASSPHRASE`: passphrase used for the key (omit only if key has no passphrase)
-
-### Local verification
-
-Run a local smoke test:
-
-```bash
-chmod +x scripts/*.sh
-scripts/local-ci-test.sh
-```
-
-Run local smoke test for one package only:
-
-```bash
-scripts/local-ci-test.sh ./.tmp/test-build yay
-```
-
-Dispatch rebuilds for all configured packages without publish contention:
-
-```bash
-chmod +x scripts/*.sh
-scripts/dispatch-rebuild-all.sh nikarh/arch-repo
-```
-
-Remove one or more published packages from all release-backed repo arches:
-
-```bash
-gh workflow run remove-packages.yml -R nikarh/arch-repo -f package_names='foo-debug,bar-debug'
-```
-
-Retry tuning (local and CI):
-
-```bash
-BUILD_RETRY_COUNT=3 BUILD_RETRY_DELAY_SEC=20 scripts/local-ci-test.sh
-```
 
 ### License
 

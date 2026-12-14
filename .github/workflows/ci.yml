@@ -17,21 +17,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
-      - name: Check shell script syntax
-        run: |
-          for f in scripts/*.sh; do
-            bash -n "$f"
-          done
+      - name: Compile
+        run: python3 -m compileall -q tools
 
-      - name: Validate packages.json
-        run: |
-          jq -e '.repo.name and (.packages | type == "array")' packages.json >/dev/null
-          jq -r '.packages[] | if type == "string" then {id: .} else . end | .path // ("packages/" + .id)' packages.json | while read -r dir; do
-            [[ -f "$dir/PKGBUILD" ]] || { echo "missing $dir/PKGBUILD" >&2; exit 1; }
-          done
+      - name: Unit tests
+        run: python3 -m unittest discover -s tools/tests -v
 
-      - name: Validate vendored package recipes
-        run: |
-          chmod +x scripts/*.sh
-          scripts/validate-vendored-packages.sh
-          scripts/test-local-dep-export-sim.sh
+      - name: Validate packages.json and recipes, .SRCINFO files included
+        run: ./archrepo validate --srcinfo

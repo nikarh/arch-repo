@@ -1,0 +1,73 @@
+#!/bin/bash
+# Builds one package inside the builder container, as root.
+#
+# Mounts:
+#   /work      a copy of the package recipe (writable)
+#   /out       where the package files go (PKGDEST)
+#   /deps      package files built earlier in this run to install first (optional)
+#   /srcdest   a persistent source cache (SRCDEST, optional)
+#   /published a list of release asset names (optional): when every file the
+#              recipe would build is in it, the build is skipped (exit 99)
+# Environment:
+#   REPO_NAME, REPO_URL  the published repo, for local dependencies not built in this run
+#   EXTRA_DEPS           packages to install before building
+#   DEBUG_PACKAGES       true to keep makepkg's -debug split packages
+set -euo pipefail
+export HOME=/root
+shopt -s nullglob
+
+# The build user owns /work, so it has the host user's uid.
+uid=$(stat -c %u /work)
+gid=$(stat -c %g /work)
+getent group "$gid" >/dev/null || groupadd -g "$gid" builder
+getent passwd "$uid" >/dev/null || useradd -m -u "$uid" -g "$gid" builder
+user=$(getent passwd "$uid" | cut -d: -f1)
+echo "$user ALL=(ALL) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/builder
+chmod 0440 /etc/sudoers.d/builder
+
+if [[ -n ${REPO_NAME:-} && -n ${REPO_URL:-} ]]; then
+  printf '\n[%s]\nSigLevel = Never\nServer = %s\n' "$REPO_NAME" "$REPO_URL" >> /etc/pacman.conf
+fi
+
+echo "==> pacman -Syu"
+pacman -Syu --noconfirm --noprogressbar
+[[ -z ${EXTRA_DEPS:-} ]] || pacman -S --noconfirm --needed --noprogressbar $EXTRA_DEPS
+
+deps=()
+for f in /deps/*.pkg.tar.*; do [[ $f == *.sig ]] || deps+=("$f"); done
+if (( ${#deps[@]} )); then
+  echo "==> installing packages built in this run: ${deps[*]##*/}"
+  pacman -U --noconfirm --noprogressbar "${deps[@]}"
+fi
+
+# Same file names on every arch (the aarch64 image defaults to .pkg.tar.xz).
+mkdir -p /etc/makepkg.conf.d
+{
+  echo "PKGEXT='.pkg.tar.zst'"
+  [[ ${DEBUG_PACKAGES:-false} == true ]] || echo 'OPTIONS=("${OPTIONS[@]/#debug/!debug}")'
+} > /etc/makepkg.conf.d/zz-archrepo.conf
+
+cd /work
+makepkg_env=(PKGDEST=/out)
+[[ ! -d /srcdest ]] || makepkg_env+=(SRCDEST=/srcdest)
+mkpkg() { sudo -u "$user" env "${makepkg_env[@]}" makepkg --noprogressbar "$@"; }
+
+if [[ -f /published ]]; then
+  if grep -Eq '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' PKGBUILD; then
+    echo "==> fetching sources to resolve pkgver()"
+    mkpkg --nobuild --nodeps --noprepare --skippgpcheck
+  fi
+  all=1
+  while read -r file; do
+    # GitHub stores an epoch's ':' as '.'
+    grep -Fxq "${file//:/.}" /published || { all=0; break; }
+  done < <(mkpkg --packagelist | sed 's#.*/##')
+  if (( all )); then
+    echo "==> already published: $(mkpkg --packagelist | sed 's#.*/##' | tr '\n' ' ')"
+    exit 99
+  fi
+fi
+
+echo "==> makepkg"
+# --skippgpcheck: validpgpkeys are not imported, checksums are still verified.
+mkpkg --syncdeps --noconfirm --force --cleanbuild --skippgpcheck

@@ -1,10 +1,7 @@
 {
   "repo": {
     "name": "nikarh",
-    "prebuild_skip_existing_version": true,
-    "same_version_rebuild_policy": "warn_skip_upload",
-    "build_auto_debug_packages": false,
-    "default_arches": [
+    "arches": [
       "x86_64"
     ]
   },
@@ -15,11 +12,11 @@
     "code-marketplace",
     {
       "id": "cursor",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     {
       "id": "dotool-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     {
       "id": "downgrade",
@@ -30,30 +27,30 @@
     },
     {
       "id": "dracula-cursors-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     "dracula-gtk-theme",
     {
       "id": "dracula-icons-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     "libva-headless",
     {
       "id": "it87-dkms-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     "joystickwake",
     {
       "id": "openscad-bosl2-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     {
       "id": "openscad-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     {
       "id": "plymouth-theme-minimal-dark-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     "qt5-webchannel",
     "qt5-location",
@@ -61,7 +58,7 @@
     "qdirstat",
     {
       "id": "quickemu-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     "cemu",
     "gtk2",
@@ -91,11 +88,11 @@
     },
     {
       "id": "kvantum-theme-dracula-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     {
       "id": "opensnitch-git",
-      "cleanup_old_versions": true
+      "keep_only_latest": true
     },
     "micro-locker",
     "pw-sinksource-status",
@@ -104,11 +101,8 @@
     "wayfreeze",
     {
       "id": "waybar",
-      "arches": [
-        "x86_64"
-      ],
-      "prebuild_skip_existing_version": false,
-      "cleanup_old_versions": true
+      "keep_only_latest": true,
+      "always_rebuild": true
     },
     "xterm-alacritty-symlink",
     "xorg-on-input-hierarchy-change"

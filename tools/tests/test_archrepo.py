@@ -1,0 +1,244 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from archrepo import config, publish, srcinfo  # noqa: E402
+from archrepo.plan import PlanError, Status, build_graph, make_plan  # noqa: E402
+
+SRCINFO = """\
+pkgbase = {name}
+\tpkgver = {ver}
+\tpkgrel = 1
+{extra}
+pkgname = {name}
+"""
+
+
+class Repo:
+    """A throwaway repo: packages.json plus recipes."""
+
+    def __init__(self, packages: dict[str, dict]):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        entries = []
+        for name, spec in packages.items():
+            d = self.root / "packages" / name
+            d.mkdir(parents=True)
+            body = "pkgver() { :; }\n" if spec.get("vcs") else ""
+            (d / "PKGBUILD").write_text(f"pkgname={name}\n{body}")
+            extra = [f"\tarch = {a}" for a in spec.get("arch", ["x86_64"])]
+            extra += [f"\tdepends = {dep}" for dep in spec.get("depends", [])]
+            extra += [f"\tprovides = {p}" for p in spec.get("provides", [])]
+            (d / ".SRCINFO").write_text(SRCINFO.format(name=name, ver=spec.get("ver", "1"), extra="\n".join(extra)))
+            entries.append(spec.get("entry", name))
+        (self.root / "packages.json").write_text(json.dumps({"repo": {"name": "t"}, "packages": entries}))
+        self.config = config.load(self.root)
+
+    def plan(self, requested=None, published=None, **kw):
+        return make_plan(build_graph(self.config, "x86_64"), requested, published, **kw)
+
+
+class SrcInfoTest(unittest.TestCase):
+    def test_parse_and_filenames(self):
+        info = srcinfo.parse(
+            "pkgbase = b\n\tpkgver = 2.0\n\tpkgrel = 3\n\tepoch = 1\n\tarch = x86_64\n"
+            "\tdepends = foo>=1\n\tdepends = libbar.so=2-64\n\tmakedepends_aarch64 = arm-only\n"
+            "pkgname = b\npkgname = b-docs\n\tarch = any\n"
+        )
+        self.assertEqual(info.version, "1:2.0-3")
+        self.assertEqual(info.filenames("x86_64"), ["b-1.2.0-3-x86_64.pkg.tar.zst", "b-docs-1.2.0-3-any.pkg.tar.zst"])
+        self.assertEqual(info.depends("x86_64"), {"foo"})
+        self.assertEqual(info.depends("aarch64"), {"foo", "arm-only"})
+        self.assertFalse(info.supports("aarch64"))
+
+    def test_pkgfile(self):
+        f = srcinfo.parse_pkgfile("qt5-location-5.15.19+kde+r7-1-x86_64.pkg.tar.zst")
+        self.assertEqual((f.pkgname, f.version, f.arch), ("qt5-location", "5.15.19+kde+r7-1", "x86_64"))
+        self.assertIsNone(srcinfo.parse_pkgfile("state.json"))
+
+
+class PlanTest(unittest.TestCase):
+    def test_filter_adds_only_real_dependencies(self):
+        repo = Repo({
+            "dep-a": {},
+            "dep-b": {"provides": ["virtual-b"]},
+            "root": {"depends": ["dep-a", "virtual-b>=1", "glibc"]},
+            "unrelated": {},
+        })
+        plan = repo.plan(["root"])
+        self.assertEqual(list(plan.items), ["dep-a", "dep-b", "root"])
+        self.assertEqual(plan.units(), [["dep-a", "dep-b", "root"]])
+        self.assertEqual(list(repo.plan(["root"], with_deps=False).items), ["root"])
+
+    def test_published_dependency_is_not_rebuilt(self):
+        repo = Repo({"dep": {}, "app": {"depends": ["dep"], "ver": "2"}})
+        plan = repo.plan(published={"dep-1-1-x86_64.pkg.tar.zst", "app-1-1-x86_64.pkg.tar.zst"})
+        self.assertEqual(plan.items["dep"].status, Status.PUBLISHED)
+        self.assertEqual(plan.items["app"].status, Status.BUILD)
+        self.assertEqual(plan.units(), [["app"]])
+
+    def test_independent_packages_are_separate_units(self):
+        repo = Repo({"a": {}, "b": {}, "c": {"depends": ["a"]}, "d": {"vcs": True}})
+        plan = repo.plan(published=set())
+        self.assertEqual(plan.units(), [["a", "c"], ["b"], ["d"]])
+        self.assertEqual(plan.items["d"].status, Status.CHECK)
+
+    def test_force_and_always_rebuild(self):
+        repo = Repo({"a": {}, "b": {"entry": {"id": "b", "always_rebuild": True}}})
+        published = {"a-1-1-x86_64.pkg.tar.zst", "b-1-1-x86_64.pkg.tar.zst"}
+        plan = repo.plan(published=published)
+        self.assertEqual([i.status for i in plan.items.values()], [Status.PUBLISHED, Status.BUILD])
+        self.assertEqual(repo.plan(["a"], published=published, force=True).items["a"].status, Status.BUILD)
+
+    def test_arch_excluded_by_pkgbuild(self):
+        repo = Repo({"a": {"arch": ["aarch64"], "entry": {"id": "a", "arches": ["x86_64"]}}})
+        graph = build_graph(repo.config, "x86_64")
+        self.assertEqual(graph.unsupported, ["a"])
+
+    def test_cycle(self):
+        repo = Repo({"a": {"depends": ["b"]}, "b": {"depends": ["a"]}})
+        with self.assertRaises(PlanError):
+            build_graph(repo.config, "x86_64")
+
+
+class PublishDecisionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def file(self, name: str, content: bytes = b"x") -> Path:
+        p = self.dir / name
+        p.write_bytes(content)
+        return p
+
+    def test_new_unchanged_and_conflicting(self):
+        new = self.file("a-2-1-x86_64.pkg.tar.zst")
+        same = self.file("b-1-1-x86_64.pkg.tar.zst")
+        changed = self.file("c-1-1-x86_64.pkg.tar.zst", b"rebuilt")
+        state = {"packages": {
+            "a": {"version": "1-1", "sha256": "old", "filename": "a-1-1-x86_64.pkg.tar.zst"},
+            "b": {"version": "1-1", "sha256": publish.sha256(same), "filename": same.name},
+            "c": {"version": "1-1", "sha256": "other", "filename": changed.name},
+        }}
+        assets = {"a-1-1-x86_64.pkg.tar.zst", "a-1-1-x86_64.pkg.tar.zst.sig", same.name, changed.name}
+        d = publish.decide([new, same, changed], state, assets, keep_only_latest=lambda n: n == "a")
+        self.assertEqual(d.upload, [new])
+        self.assertEqual(d.delete, {"a-1-1-x86_64.pkg.tar.zst", "a-1-1-x86_64.pkg.tar.zst.sig"})
+        self.assertEqual(d.state["packages"]["a"]["version"], "2-1")
+        self.assertTrue(any(s.startswith("WARNING c") for s in d.skipped))
+
+    def test_epoch_state_from_before_the_rename(self):
+        f = self.file("w-1.4.0-1-x86_64.pkg.tar.zst")
+        state = {"packages": {"w": {"version": "1:4.0-1", "sha256": publish.sha256(f),
+                                    "filename": "w-1:4.0-1-x86_64.pkg.tar.zst"}}}
+        d = publish.decide([f], state, {f.name}, keep_only_latest=lambda n: False)
+        self.assertEqual(d.upload, [])
+        self.assertEqual(d.skipped, ["w 1.4.0-1: unchanged"])
+
+
+class ConfigTest(unittest.TestCase):
+    def test_unknown_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "packages.json").write_text(json.dumps({"repo": {"name": "t"}, "packages": [{"id": "a", "typo": 1}]}))
+            with self.assertRaisesRegex(config.ConfigError, "unknown keys"):
+                config.load(root)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class FakeGitHub:
+    """Releases kept in memory, with the calls publish.py makes."""
+
+    def __init__(self):
+        self.releases: dict[str, dict] = {}
+        self.blobs: dict[int, bytes] = {}
+        self.next_id = 1
+
+    def _id(self) -> int:
+        self.next_id += 1
+        return self.next_id
+
+    def release(self, tag):
+        return self.releases.get(tag)
+
+    def ensure_release(self, tag, title, notes):
+        return self.releases.setdefault(tag, {"id": self._id(), "tag": tag, "assets": []})
+
+    def assets(self, release):
+        return list(release["assets"])
+
+    def download(self, asset, dest):
+        dest.write_bytes(self.blobs[asset["id"]])
+        return dest
+
+    def delete_asset(self, asset):
+        for rel in self.releases.values():
+            rel["assets"] = [a for a in rel["assets"] if a["id"] != asset["id"]]
+
+    def upload(self, release, path, name, existing):
+        if name in existing:
+            self.delete_asset(existing.pop(name))
+        asset = {"id": self._id(), "name": name, "url": ""}
+        self.blobs[asset["id"]] = path.read_bytes()
+        release["assets"].append(asset)
+        existing[name] = asset
+
+    def names(self, tag):
+        return sorted(a["name"] for a in self.releases[tag]["assets"])
+
+
+@unittest.skipUnless(__import__("shutil").which("repo-add"), "needs pacman's repo-add")
+class PublishTest(unittest.TestCase):
+    """publish() end to end against a fake GitHub, with real repo-add."""
+
+    def pkg(self, dist: Path, name: str, version: str) -> Path:
+        import subprocess
+        import tarfile
+        root = dist.parent / f"pkgroot-{name}-{version}"
+        root.mkdir()
+        (root / ".PKGINFO").write_text(f"pkgname = {name}\npkgver = {version}\narch = any\nsize = 0\n")
+        tar = root.parent / f"{name}.tar"
+        with tarfile.open(tar, "w") as t:
+            t.add(root / ".PKGINFO", ".PKGINFO")
+        out = dist / f"{name}-{version.replace(':', '.')}-any.pkg.tar.zst"
+        subprocess.run(["zstd", "-q", "-f", str(tar), "-o", str(out)], check=True)
+        return out
+
+    def test_publish_add_replace_and_cleanup(self):
+        import subprocess
+        gh = FakeGitHub()
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "dist"
+            dist.mkdir()
+            self.pkg(dist, "a", "1-1")
+            self.pkg(dist, "w", "1:4.0-1")
+            publish.publish(gh, None, "t", "x86_64", dist, lambda n: n == "a", dry_run=False, reindex=False)
+            self.assertEqual(gh.names("repo-x86_64"), [
+                "a-1-1-any.pkg.tar.zst", "state.json", "t.db", "t.db.tar.gz", "t.files", "t.files.tar.gz",
+                "w-1.4.0-1-any.pkg.tar.zst"])
+
+            for p in dist.iterdir():
+                p.unlink()
+            self.pkg(dist, "a", "2-1")
+            publish.publish(gh, None, "t", "x86_64", dist, lambda n: n == "a", dry_run=False, reindex=False)
+            names = gh.names("repo-x86_64")
+            self.assertIn("a-2-1-any.pkg.tar.zst", names)
+            self.assertNotIn("a-1-1-any.pkg.tar.zst", names)  # keep_only_latest
+
+            rel = gh.releases["repo-x86_64"]
+            db = next(a for a in rel["assets"] if a["name"] == "t.db")
+            listing = subprocess.run(["tar", "-tz"], input=gh.blobs[db["id"]], capture_output=True, check=True).stdout
+            self.assertIn(b"a-2-1/", listing)
+            self.assertIn(b"w-1:4.0-1/", listing)
+            state = json.loads(gh.blobs[next(a for a in rel["assets"] if a["name"] == "state.json")["id"]])
+            self.assertEqual(state["packages"]["a"]["version"], "2-1")
+
+            publish.remove(gh, None, "t", ["x86_64"], ["w"], dry_run=False)
+            self.assertNotIn("w-1.4.0-1-any.pkg.tar.zst", gh.names("repo-x86_64"))
