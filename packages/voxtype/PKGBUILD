@@ -35,7 +35,7 @@
 # CI builder would otherwise pick variants from its own CPU.
 : "${VOXTYPE_VARIANTS:=all}"
 
-pkgname=voxtype-bin
+pkgname=voxtype
 pkgver=1.3.2
 pkgrel=1
 pkgdesc="Push-to-talk voice-to-text for Linux (pre-built binaries)"
@@ -90,8 +90,8 @@ optdepends_aarch64=(
     'gtk4: the meeting window on desktops without Quickshell (voxtype-meetings-gtk4)'
     'quickshell: Quickshell-based OSD frontend (opt in via [osd] frontend = "quickshell")'
 )
-provides=('voxtype')
-conflicts=('voxtype')
+replaces=('voxtype-bin')
+conflicts=('voxtype-bin')
 backup=('etc/voxtype/config.toml')
 install=voxtype-bin.install
 validpgpkeys=(

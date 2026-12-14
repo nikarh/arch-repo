@@ -1,5 +1,5 @@
 # Maintainer: Nikolay Arhipov <n at arhipov dot net>
-pkgname=env-secrets-bin
+pkgname=env-secrets
 pkgver=0.0.9
 pkgrel=1
 pkgdesc="A CLI tool to set env variables with secrets in shell from the secret-service"
@@ -8,8 +8,8 @@ url="https://github.com/nikarh/env-secrets"
 license=('MIT')
 depends=('glibc')
 optdepends=('org.freedesktop.secrets: a running Secret Service provider, e.g. gnome-keyring or keepassxc')
-provides=('env-secrets')
-conflicts=('env-secrets')
+replaces=('env-secrets-bin')
+conflicts=('env-secrets-bin')
 
 _source() {
 	echo "env-secrets-${pkgver}-$1.tar.gz::https://github.com/nikarh/env-secrets/releases/download/v${pkgver}/env-secrets-$1-linux-gnu.tar.gz"

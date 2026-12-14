@@ -1,4 +1,4 @@
-pkgbase = env-secrets-bin
+pkgbase = env-secrets
 	pkgdesc = A CLI tool to set env variables with secrets in shell from the secret-service
 	pkgver = 0.0.9
 	pkgrel = 1
@@ -8,11 +8,11 @@ pkgbase = env-secrets-bin
 	license = MIT
 	depends = glibc
 	optdepends = org.freedesktop.secrets: a running Secret Service provider, e.g. gnome-keyring or keepassxc
-	provides = env-secrets
-	conflicts = env-secrets
+	conflicts = env-secrets-bin
+	replaces = env-secrets-bin
 	source_x86_64 = env-secrets-0.0.9-x86_64.tar.gz::https://github.com/nikarh/env-secrets/releases/download/v0.0.9/env-secrets-x86_64-linux-gnu.tar.gz
 	sha256sums_x86_64 = dfdd25340f09e4b8a8d826222099c91beca19a3a33e93a9a920f9580ded192d6
 	source_aarch64 = env-secrets-0.0.9-aarch64.tar.gz::https://github.com/nikarh/env-secrets/releases/download/v0.0.9/env-secrets-aarch64-linux-gnu.tar.gz
 	sha256sums_aarch64 = e251f03353768e33344d677d2b3410b9bc0d4c1d173a905f9e944da952dfd84c
 
-pkgname = env-secrets-bin
+pkgname = env-secrets

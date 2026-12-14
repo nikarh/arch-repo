@@ -1,4 +1,4 @@
-pkgbase = brie-bin
+pkgbase = brie
 	pkgdesc = A CLI toolset for running executables with Wine in isolated prefixes
 	pkgver = 0.0.17
 	pkgrel = 1
@@ -6,11 +6,11 @@ pkgbase = brie-bin
 	arch = x86_64
 	license = MIT
 	depends = glibc
-	provides = brie
-	conflicts = brie
+	conflicts = brie-bin
+	replaces = brie-bin
 	source = brie-0.0.17-x86_64.tar.gz::https://github.com/nikarh/brie/releases/download/v0.0.17/brie-x86_64-linux-gnu.tar.gz
 	source = brie.service
 	sha256sums = aaf7a3fa58f55c1f46b8aa8a772d5fd9718f9d38ed6b2c43e8e488be952b8d4a
 	sha256sums = 2885d88be337d001bcc10654eb7841b02ae71940a85f35ffbf85f942d3a55efb
 
-pkgname = brie-bin
+pkgname = brie

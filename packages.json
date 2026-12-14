@@ -14,7 +14,7 @@
     "code-features",
     "code-marketplace",
     {
-      "id": "cursor-bin",
+      "id": "cursor",
       "cleanup_old_versions": true
     },
     {
@@ -78,12 +78,12 @@
         "aarch64"
       ]
     },
-    "voxtype-bin",
+    "voxtype",
     "xpadneo-dkms",
-    "brie-bin",
-    "env-secrets-bin",
+    "brie",
+    "env-secrets",
     {
-      "id": "beszel-agent-bin",
+      "id": "beszel-agent",
       "arches": [
         "x86_64",
         "aarch64"
@@ -93,7 +93,6 @@
       "id": "kvantum-theme-dracula-git",
       "cleanup_old_versions": true
     },
-    "opensnitch",
     {
       "id": "opensnitch-git",
       "cleanup_old_versions": true

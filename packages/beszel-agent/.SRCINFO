@@ -1,4 +1,4 @@
-pkgbase = beszel-agent-bin
+pkgbase = beszel-agent
 	pkgdesc = Beszel agent: system, container, SMART, GPU and systemd stats for a Beszel hub
 	pkgver = 0.21.2
 	pkgrel = 1
@@ -10,8 +10,8 @@ pkgbase = beszel-agent-bin
 	optdepends = intel-gpu-tools: Intel GPU engine usage (needs CAP_PERFMON)
 	optdepends = pacman-contrib: package updates (checkupdates)
 	optdepends = fakeroot: package updates (checkupdates)
-	provides = beszel-agent
-	conflicts = beszel-agent
+	conflicts = beszel-agent-bin
+	replaces = beszel-agent-bin
 	backup = etc/beszel-agent.conf
 	source = LICENSE-0.21.2::https://raw.githubusercontent.com/henrygd/beszel/v0.21.2/LICENSE
 	source = beszel-agent.service
@@ -26,4 +26,4 @@ pkgbase = beszel-agent-bin
 	source_aarch64 = beszel-agent-0.21.2-aarch64.tar.gz::https://github.com/henrygd/beszel/releases/download/v0.21.2/beszel-agent_linux_arm64.tar.gz
 	sha256sums_aarch64 = 4f5dcea27c3f9e2ba30218e7d7039f4df548ded1c470df9eefe00975722aad13
 
-pkgname = beszel-agent-bin
+pkgname = beszel-agent

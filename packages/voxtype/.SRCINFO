@@ -1,4 +1,4 @@
-pkgbase = voxtype-bin
+pkgbase = voxtype
 	pkgdesc = Push-to-talk voice-to-text for Linux (pre-built binaries)
 	pkgver = 1.3.2
 	pkgrel = 1
@@ -27,8 +27,8 @@ pkgbase = voxtype-bin
 	optdepends = gtk4-layer-shell: runtime for the GTK4 on-screen mic visualizer (voxtype-osd-gtk4)
 	optdepends = gtk4: the meeting window on desktops without Quickshell (voxtype-meetings-gtk4)
 	optdepends = quickshell: Quickshell-based OSD frontend (opt in via [osd] frontend = "quickshell")
-	provides = voxtype
-	conflicts = voxtype
+	conflicts = voxtype-bin
+	replaces = voxtype-bin
 	backup = etc/voxtype/config.toml
 	source = config-1.3.2.toml::https://raw.githubusercontent.com/peteonrails/voxtype/v1.3.2/config/default.toml
 	source = voxtype-1.3.2.service::https://raw.githubusercontent.com/peteonrails/voxtype/v1.3.2/packaging/systemd/voxtype.service
@@ -224,4 +224,4 @@ pkgbase = voxtype-bin
 	sha256sums_aarch64 = e8fa7c24302e5b0c3bedfcc2331d7114f0f3b1dec445eeb7d997b1ab279f7f00
 	sha256sums_aarch64 = SKIP
 
-pkgname = voxtype-bin
+pkgname = voxtype

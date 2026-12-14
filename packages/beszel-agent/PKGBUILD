@@ -1,13 +1,13 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
-pkgname=beszel-agent-bin
+pkgname=beszel-agent
 pkgver=0.21.2
 pkgrel=1
 pkgdesc="Beszel agent: system, container, SMART, GPU and systemd stats for a Beszel hub"
 arch=('x86_64' 'aarch64')
 url="https://github.com/henrygd/beszel"
 license=('MIT')
-provides=("${pkgname%-bin}")
-conflicts=("${pkgname%-bin}")
+replaces=("${pkgname}-bin")
+conflicts=("${pkgname}-bin")
 backup=('etc/beszel-agent.conf')
 optdepends=('smartmontools: S.M.A.R.T. data'
             'intel-gpu-tools: Intel GPU engine usage (needs CAP_PERFMON)'
