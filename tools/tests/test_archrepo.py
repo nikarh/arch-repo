@@ -171,6 +171,24 @@ class PlanTest(unittest.TestCase):
         where = {pid: job.cache for job in limited for pid in job.packages}
         self.assertTrue(all(where[pid] == job.cache for job in smaller for pid in job.packages))
 
+    def test_heavy_packages_get_their_own_job(self):
+        repo = Repo({f"p{i}": {} for i in range(8)} | {
+            "big": {"entry": {"id": "big", "heavy": True}},
+            "lib": {"entry": {"id": "lib", "heavy": True}},
+            "app": {"depends": ["lib"]},
+        })
+        plan = repo.plan(published=set())
+        result = jobs([plan], 4)
+        own = {job.cache: job.packages for job in result if job.cache in ("big", "lib")}
+        self.assertEqual(own, {"big": ["big"], "lib": ["lib", "app"]})  # with its build tree
+        light = [job for job in result if job.cache not in own]
+        self.assertLessEqual(len(light), 2)  # 4 jobs, 2 configured heavy packages
+        self.assertEqual(sorted(p for job in light for p in job.packages), [f"p{i}" for i in range(8)])
+        # The light jobs stay put when a heavy package has nothing to build
+        quiet = repo.plan([f"p{i}" for i in range(8)], published=set())
+        where = {p: job.cache for job in light for p in job.packages}
+        self.assertTrue(all(where[p] == job.cache for job in jobs([quiet], 4) for p in job.packages))
+
     def test_arch_excluded_by_pkgbuild(self):
         repo = Repo({"a": {"arch": ["aarch64"], "entry": {"id": "a", "arches": ["x86_64"]}}})
         graph = build_graph(repo.config, "x86_64")

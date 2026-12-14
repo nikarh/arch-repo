@@ -15,6 +15,7 @@ _PACKAGE_KEYS = {
     "arches",
     "keep_only_latest",
     "debug_packages",
+    "heavy",
     "extra_build_deps",
 }
 
@@ -32,6 +33,8 @@ class Package:
     keep_only_latest: bool = False
     # Keep makepkg's automatic -debug split packages.
     debug_packages: bool = False
+    # A long compile: in CI it gets a job of its own (with its build tree).
+    heavy: bool = False
     # Arch packages installed before makepkg, for recipes missing a makedepends.
     extra_build_deps: tuple[str, ...] = ()
 
@@ -106,7 +109,7 @@ def load(root: Path, file: Path | None = None) -> Config:
         _expect(not bad, f"{pid}: unsupported arches {sorted(bad)} (supported: {', '.join(ARCHES)})")
 
         flags = {}
-        for key in ("keep_only_latest", "debug_packages"):
+        for key in ("keep_only_latest", "debug_packages", "heavy"):
             value = entry.get(key, False)
             _expect(isinstance(value, bool), f"{pid}.{key} must be true or false")
             flags[key] = value

@@ -20,7 +20,7 @@ on:
         type: boolean
         default: true
       max_jobs:
-        description: 'Build jobs at most (default: the MAX_BUILD_JOBS variable, else 10)'
+        description: 'Build jobs at most (default: the MAX_BUILD_JOBS variable, else 18)'
         required: false
         default: ''
   schedule:
@@ -51,7 +51,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ inputs.packages }}
           FORCE: ${{ (inputs.force || inputs.replace) && '--force' || '' }}
-          MAX_JOBS: ${{ inputs.max_jobs || vars.MAX_BUILD_JOBS || '10' }}
+          MAX_JOBS: ${{ inputs.max_jobs || vars.MAX_BUILD_JOBS || '18' }}
         run: |
           # shellcheck disable=SC2086 # package ids are split on purpose
           matrix=$(./archrepo plan --arch all --format matrix --max-jobs "$MAX_JOBS" $FORCE $PACKAGES)

@@ -171,27 +171,41 @@ class Job:
 
 
 def jobs(plans: list[ArchPlan], max_jobs: int | None) -> list[Job]:
-    """The CI jobs for the plans: one per build unit, or with max_jobs, the
-    units spread over at most that many jobs (at least one per arch with
-    work). The arches share max_jobs by how many packages each has, and a
-    unit goes to a job by a hash of its first package, so the same unit lands
-    in the same job whatever else needs building."""
-    work = [(plan, plan.units()) for plan in plans]
+    """The CI jobs for the plans: one per build unit, or with max_jobs:
+
+    - a unit with a heavy package (a long compile) gets a job of its own;
+    - the other units spread over the jobs left (at least one per arch),
+      which the arches share by how many packages each has.
+
+    The jobs left are counted from the configuration (every planned arch,
+    every heavy package), not from tonight's work, and a light unit goes to
+    a job by a hash of its first package: the same unit lands in the same job
+    (and compiler cache) whatever else needs building."""
     out: list[Job] = []
     if max_jobs is None:
-        for plan, units in work:
-            out += [Job(plan.arch, unit, _job_name([unit]), unit[0]) for unit in units]
+        for plan in plans:
+            out += [Job(plan.arch, unit, _job_name([unit]), unit[0]) for unit in plan.units()]
         return out
-    # Shares come from every planned arch, not only those with work tonight,
-    # so a unit's job (and its compiler cache) stays put.
-    total = sum(len(plan.graph.nodes) for plan in plans) or 1
-    shares = [max(1, round(max_jobs * len(plan.graph.nodes) / total)) for plan in plans]
-    while sum(shares) > max(max_jobs, len(plans)):
+
+    def heavy(plan: ArchPlan, pid: str) -> bool:
+        return plan.graph.nodes[pid].package.heavy
+
+    light_count = [sum(not heavy(plan, pid) for pid in plan.graph.nodes) for plan in plans]
+    heavy_count = sum(len(plan.graph.nodes) for plan in plans) - sum(light_count)
+    slots = max(max_jobs - heavy_count, len(plans))
+    total = sum(light_count) or 1
+    shares = [max(1, round(slots * n / total)) for n in light_count]
+    while sum(shares) > slots:
         shares[shares.index(max(shares))] -= 1
-    for (plan, units), share in zip(work, shares, strict=True):
+
+    for plan, share in zip(plans, shares, strict=True):
         buckets: dict[int, list[list[str]]] = defaultdict(list)
-        for unit in units:
-            buckets[zlib.crc32(unit[0].encode()) % share].append(unit)
+        for unit in plan.units():
+            if any(heavy(plan, pid) for pid in unit):
+                key = next(pid for pid in unit if heavy(plan, pid))
+                out.append(Job(plan.arch, unit, _job_name([unit]), key))
+            else:
+                buckets[zlib.crc32(unit[0].encode()) % share].append(unit)
         for bucket, members in sorted(buckets.items()):
             out.append(Job(plan.arch, [pid for unit in members for pid in unit], _job_name(members),
                            f"{bucket + 1}of{share}"))

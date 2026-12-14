@@ -104,13 +104,15 @@ new version), so a rebuild meant to reach them needs a new `pkgrel`.
   - `path`: the recipe directory, instead of `packages/<id>`.
   - `keep_only_latest`: publishing a new version deletes the older files of the package from the release.
   - `debug_packages`: keep makepkg's automatic `-debug` split packages (dropped by default).
+  - `heavy`: a long compile. In CI its unit (it plus the local dependencies built with it) gets a job of its own; the
+    other units share the remaining jobs.
   - `extra_build_deps`: packages installed before `makepkg`, for recipes missing a `makedepends`.
 - Recipes may not depend on or run `bun`, `node`, `npm`, `pnpm` or `yarn`; `validate` rejects them.
 
 ### Workflows
 
 - `Build and Publish Pacman Repo`, nightly and by hand: plan, spread the build units over at most `max_jobs` jobs
-  (input, else the `MAX_BUILD_JOBS` repository variable, else 10), then publish everything that built (also when some
+  (input, else the `MAX_BUILD_JOBS` repository variable, else 18, under the free plan's 20 concurrent jobs), then publish everything that built (also when some
   units failed). By hand it also takes `packages`, `force`, `replace` (force, then publish in place of the published files
   of the same version: `publish --replace`) and `publish` (off: the publish job is a dry run). Each job keeps a compiler cache (ccache) in
   the Actions cache; a unit lands in the same job every run, so its cache follows it.
