@@ -105,6 +105,14 @@ jobs:
           path: dist/${{ matrix.arch }}/*.pkg.tar.*
           if-no-files-found: ignore
 
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: logs-${{ matrix.arch }}-${{ strategy.job-index }}
+          path: dist/logs/
+          if-no-files-found: ignore
+
   # Publishes whatever built, also when some units failed.
   publish:
     name: Publish
