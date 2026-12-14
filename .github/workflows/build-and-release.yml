@@ -20,143 +20,22 @@ on:
         type: boolean
         default: true
       max_jobs:
-        description: 'Build jobs at most (default: the MAX_BUILD_JOBS variable, else 18)'
-        required: false
-        default: ''
+        description: 'Build jobs at most'
+        type: number
+        default: 18
   schedule:
     - cron: '0 2 * * *'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  plan:
-    name: Plan
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      max_jobs: ${{ steps.plan.outputs.max_jobs }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Validate
-        run: ./archrepo validate
-
-      # Build units (a package, plus the local dependencies that need building
-      # in the same run) spread over at most MAX_JOBS jobs.
-      - name: Plan
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PACKAGES: ${{ inputs.packages }}
-          REBUILD: ${{ (inputs.rebuild || inputs.replace) && '--rebuild' || '' }}
-          MAX_JOBS: ${{ inputs.max_jobs || vars.MAX_BUILD_JOBS || '18' }}
-        run: |
-          # shellcheck disable=SC2086 # package ids are split on purpose
-          matrix=$(./archrepo plan --arch all --format matrix --max-jobs "$MAX_JOBS" $REBUILD $PACKAGES)
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "max_jobs=$MAX_JOBS" >> "$GITHUB_OUTPUT"
-
   build:
-    name: ${{ matrix.arch }} ${{ matrix.name }}
-    needs: plan
-    if: fromJSON(needs.plan.outputs.matrix).include[0] != null
-    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ fromJSON(needs.plan.outputs.max_jobs) }}
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          lfs: true
-
-      # The same units land in the same job every run, so this job's
-      # compiler cache holds its packages' previous builds.
-      - name: Restore compiler cache
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-${{ matrix.arch }}-${{ matrix.cache }}-${{ github.run_id }}
-          restore-keys: ccache-${{ matrix.arch }}-${{ matrix.cache }}-
-
-      - name: Build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PACKAGES: ${{ matrix.packages }}
-          REBUILD: ${{ (inputs.rebuild || inputs.replace) && '--rebuild' || '' }}
-          ARCH: ${{ matrix.arch }}
-          CCACHE: ${{ runner.temp }}/ccache
-        run: |
-          # shellcheck disable=SC2086
-          ./archrepo build --arch "$ARCH" --jobs 2 --retries 2 --no-source-cache --ccache "$CCACHE" $REBUILD $PACKAGES
-
-      # Only when something was compiled: a run that skipped every package
-      # would store a copy of the same cache.
-      - name: Save compiler cache
-        if: always() && hashFiles(format('dist/{0}/*.pkg.tar.*', matrix.arch)) != ''
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-${{ matrix.arch }}-${{ matrix.cache }}-${{ github.run_id }}
-
-      - name: Upload packages
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: packages-${{ matrix.arch }}-${{ strategy.job-index }}
-          path: |
-            dist/${{ matrix.arch }}/*.pkg.tar.*
-            dist/${{ matrix.arch }}/*.vcs.json
-          if-no-files-found: ignore
-
-      - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: logs-${{ matrix.arch }}-${{ strategy.job-index }}
-          path: dist/logs/
-          if-no-files-found: ignore
-
-  # Publishes whatever built, also when some units failed; with publish
-  # off, shows what it would change.
-  publish:
-    name: Publish
-    needs: [plan, build]
-    if: ${{ always() && needs.plan.result == 'success' && needs.build.result != 'skipped' && needs.build.result != 'cancelled' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: pacman-publish-${{ github.repository }}
-      cancel-in-progress: false
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Download x86_64 packages
-        uses: actions/download-artifact@v8.0.2
-        with:
-          pattern: packages-x86_64-*
-          path: dist/x86_64
-          merge-multiple: true
-
-      - name: Download aarch64 packages
-        uses: actions/download-artifact@v8.0.2
-        with:
-          pattern: packages-aarch64-*
-          path: dist/aarch64
-          merge-multiple: true
-
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GPG_PRIVATE_KEY_B64: ${{ secrets.PACMAN_GPG_PRIVATE_KEY_B64 }}
-          GPG_KEY_ID: ${{ secrets.PACMAN_GPG_KEY_ID }}
-          GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
-          DRY_RUN: ${{ !(github.event_name == 'schedule' || inputs.publish) && '--dry-run' || '' }}
-          REPLACE: ${{ inputs.replace && '--replace' || '' }}
-        run: |
-          # shellcheck disable=SC2086 # empty flags drop out
-          ./archrepo publish $DRY_RUN $REPLACE
+    uses: nikarh/gh-pacman-repo/.github/workflows/build.yml@v1
+    with:
+      packages: ${{ inputs.packages || '' }}
+      rebuild: ${{ inputs.rebuild || false }}
+      replace: ${{ inputs.replace || false }}
+      publish: ${{ github.event_name == 'schedule' || inputs.publish }}
+      max-jobs: ${{ inputs.max_jobs || 18 }}
+    secrets: inherit

@@ -10,25 +10,9 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: pacman-publish-${{ github.repository }}
-  cancel-in-progress: false
-
 jobs:
   remove:
-    name: Remove packages
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Remove package files and database entries
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GPG_PRIVATE_KEY_B64: ${{ secrets.PACMAN_GPG_PRIVATE_KEY_B64 }}
-          GPG_KEY_ID: ${{ secrets.PACMAN_GPG_KEY_ID }}
-          GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
-          NAMES: ${{ inputs.package_names }}
-        run: |
-          # shellcheck disable=SC2086
-          ./archrepo remove $NAMES
+    uses: nikarh/gh-pacman-repo/.github/workflows/remove.yml@v1
+    with:
+      packages: ${{ inputs.package_names }}
+    secrets: inherit

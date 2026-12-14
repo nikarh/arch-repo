@@ -12,16 +12,4 @@ permissions:
 jobs:
   validate:
     name: Validate
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Compile
-        run: python3 -m compileall -q tools
-
-      - name: Unit tests
-        run: python3 -m unittest discover -s tools/tests -v
-
-      - name: Validate packages.toml and recipes, .SRCINFO files included
-        run: ./archrepo validate --srcinfo
+    uses: nikarh/gh-pacman-repo/.github/workflows/validate.yml@v1

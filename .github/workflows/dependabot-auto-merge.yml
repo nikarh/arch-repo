@@ -31,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
           REQUIRED_CHECKS: |
-            Validate
+            Validate / Validate
             analyze (actions)
         run: |
           set -euo pipefail
