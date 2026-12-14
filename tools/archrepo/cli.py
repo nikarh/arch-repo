@@ -6,11 +6,12 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from . import config as config_mod
 from . import publish as publish_mod
-from . import srcinfo, validate
+from . import srcinfo, validate, vcs
 from .build import Builder, Options, Outcome
 from .config import ARCHES, Config, ConfigError
 from .container import ContainerError, Engine, host_arch
@@ -67,11 +68,15 @@ def _plans(args: argparse.Namespace, cfg: Config, arches: list[str]) -> list[tup
     gh = None if args.no_release_check else _github()
     out = []
     for arch in arches:
-        published = None
+        published, state = None, None
         if gh is not None:
-            published = gh.asset_names(publish_mod.tag(arch)) or set()
+            rel = publish_mod.Release(gh, arch, create=False)
+            published = set(rel.assets)
+            with tempfile.TemporaryDirectory(prefix="archrepo-plan-") as tmp:
+                state = rel.state(Path(tmp))
         graph = build_graph(cfg, arch)
-        out.append((make_plan(graph, requested, published, with_deps=not args.no_deps, force=args.force), published))
+        out.append((make_plan(graph, requested, published, with_deps=not args.no_deps, force=args.force,
+                              state=state, resolver=vcs.resolve_many), published))
     return out
 
 

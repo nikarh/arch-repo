@@ -73,6 +73,17 @@ if (( ${#pgpkeys[@]} )); then
   done
 fi
 
+# The commit of every git checkout, for publish to record: the planner
+# compares them with the remotes to tell whether a VCS package changed.
+record_sources() {
+  local d
+  for d in src/*/; do
+    d=${d%/}
+    [[ -e $d/.git ]] || continue
+    printf '%s\t%s\n' "${d#src/}" "$(as_user git -C "$d" rev-parse HEAD)"
+  done | as_user tee .archrepo-commits >/dev/null
+}
+
 if [[ -f /published ]]; then
   if grep -Eq '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' PKGBUILD; then
     echo "==> fetching sources to resolve pkgver()"
@@ -84,13 +95,16 @@ if [[ -f /published ]]; then
     grep -Fxq "${file//:/.}" /published || { all=0; break; }
   done < <(mkpkg --packagelist | sed 's#.*/##')
   if (( all )); then
-    echo "==> already published: $(mkpkg --packagelist | sed 's#.*/##' | tr '\n' ' ')"
+    mkpkg --packagelist | sed 's#.*/##' | as_user tee .archrepo-files >/dev/null
+    echo "==> already published: $(tr '\n' ' ' < .archrepo-files)"
+    record_sources
     exit 99
   fi
 fi
 
 echo "==> makepkg"
 mkpkg --syncdeps --noconfirm --force --cleanbuild
+record_sources
 if [[ -d /ccache ]] && command -v ccache >/dev/null; then
   as_user env CCACHE_DIR=/ccache ccache --show-stats --verbose | grep -E 'Hits|Misses|Cache size' || true
 fi

@@ -51,11 +51,12 @@ class Decision:
 
 
 def decide(files: list[Path], state: dict, assets: set[str],
-           keep_only_latest: Callable[[str], bool]) -> Decision:
+           keep_only_latest: Callable[[str], bool], sources: dict[str, dict[str, str]] | None = None) -> Decision:
     """Which built files to upload and which old assets to delete.
     A version already published is skipped; when it was published with
     different contents, it is skipped with a warning: a rebuild needs a new
-    pkgrel."""
+    pkgrel. sources: package file name -> the source commits it was built
+    from (VCS packages), recorded with the package when the versions match."""
     packages = dict(state.get("packages", {}))
     d = Decision()
     for path in sorted(files):
@@ -81,8 +82,23 @@ def decide(files: list[Path], state: dict, assets: set[str],
                 old = srcinfo.parse_pkgfile(base)
                 if old and old.pkgname == f.pkgname and base != path.name:
                     d.delete.add(name)
+    for name, commits in (sources or {}).items():
+        f = srcinfo.parse_pkgfile(name)
+        entry = packages.get(f.pkgname) if f else None
+        if entry and srcinfo.asset_name(entry["version"]) == f.version and entry.get("commits") != commits:
+            packages[f.pkgname] = {**entry, "commits": commits}
     d.state = {**state, "packages": dict(sorted(packages.items()))}
     return d
+
+
+def read_sources(dist: Path) -> dict[str, dict[str, str]]:
+    """The <id>.vcs.json files the build wrote: package file -> commits."""
+    out = {}
+    for path in sorted(dist.glob("*.vcs.json")):
+        data = json.loads(path.read_text())
+        for name in data["files"]:
+            out[name] = data["commits"]
+    return out
 
 
 class Signer:
@@ -186,19 +202,22 @@ def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: 
         tmp = Path(tmp_str)
         rel = Release(gh, arch, create=not dry_run)
         state = rel.state(tmp)
-        decision = decide(files, state, set(rel.assets), keep_only_latest)
+        decision = decide(files, state, set(rel.assets), keep_only_latest, read_sources(dist))
+        state_changed = decision.state.get("packages") != state.get("packages", {})
         for line in decision.skipped:
             print(f"  skip {line}")
         signer = Signer.from_env(tmp / "gnupg")
         unsigned = [n for n in rel.assets if ".pkg.tar." in n and not n.endswith(".sig")
                     and f"{n}.sig" not in rel.assets and n not in decision.delete]
 
-        if not decision.upload and not reindex and not (signer and unsigned):
+        if not decision.upload and not reindex and not (signer and unsigned) and not state_changed:
             print("  nothing to publish")
             return
         if dry_run:
             for p in decision.upload:
                 print(f"  would upload {p.name}")
+            if state_changed:
+                print("  would update state.json")
             for n in sorted(decision.delete):
                 print(f"  would delete {n}")
             if reindex:
@@ -241,6 +260,10 @@ def publish(gh: GitHub, engine: Engine | None, repo_name: str, arch: str, dist: 
             for name in sorted(decision.delete):
                 if name in rel.assets:
                     rel.delete(name)
+        elif state_changed:  # only newly recorded source commits
+            state_file = tmp / "state.out.json"
+            state_file.write_text(json.dumps(decision.state, indent=2) + "\n")
+            rel.upload(state_file, "state.json")
 
         if signer:
             for name in unsigned:

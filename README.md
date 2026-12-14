@@ -59,8 +59,11 @@ Docker or Podman; every package builds in a clean Arch container.
 How a build is decided:
 - Every package's version comes from its `.SRCINFO`, so planning needs no container. A package builds when the
   `repo-<arch>` release lacks its files, or with `--force`.
-- VCS packages (a `pkgver()` function) only know their version after fetching their sources: they are always
-  scheduled, and the build fetches, resolves `pkgver()`, and skips the package if that version is published.
+- VCS packages (a `pkgver()` function) only know their version after fetching their sources. Publishing records the
+  commit of every git source in `state.json`; `plan` compares them with the remotes (`git ls-remote`, a few seconds
+  for all) and skips a package whose commits and `pkgrel` are unchanged. A package without a record, or whose
+  sources moved, is scheduled: the build fetches it, resolves `pkgver()`, and skips it if that version is published
+  (still recording its commits).
 - Selecting packages adds their local dependencies (matched by `pkgname` and `provides` in `.SRCINFO`);
   a dependency the release already has is installed from it rather than rebuilt.
 - A build whose files differ from what `.SRCINFO` says fails: a stale `.SRCINFO` would break the release check.

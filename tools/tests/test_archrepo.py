@@ -33,6 +33,7 @@ class Repo:
             extra = [f"\tarch = {a}" for a in spec.get("arch", ["x86_64"])]
             extra += [f"\tdepends = {dep}" for dep in spec.get("depends", [])]
             extra += [f"\tprovides = {p}" for p in spec.get("provides", [])]
+            extra += [f"\tsource = {src}" for src in spec.get("source", [])]
             (d / ".SRCINFO").write_text(SRCINFO.format(name=name, ver=spec.get("ver", "1"), extra="\n".join(extra)))
             entries.append(spec.get("entry", name))
         (self.root / "packages.json").write_text(json.dumps({"repo": {"name": "t"}, "packages": entries}))
@@ -54,6 +55,27 @@ class SrcInfoTest(unittest.TestCase):
         self.assertEqual(info.depends("x86_64"), {"foo"})
         self.assertEqual(info.depends("aarch64"), {"foo", "arm-only"})
         self.assertFalse(info.supports("aarch64"))
+
+    def test_git_sources(self):
+        info = srcinfo.parse(
+            "pkgbase = b\n\tpkgver = 1\n\tpkgrel = 1\n"
+            "\tsource = git+https://github.com/a/repo.git\n"
+            "\tsource = named::git+https://e.org/x#branch=dev\n"
+            "\tsource = git+https://e.org/lib.git#tag=v1?signed\n"
+            "\tsource = git+https://e.org/pinned#commit=abc123\n"
+            "\tsource = https://e.org/file.tar.gz\n"
+            "\tsource_aarch64 = svn+https://e.org/svn\n"
+            "pkgname = b\n"
+        )
+        git, other = info.vcs_sources("x86_64")
+        self.assertEqual([(g.dir, g.url, g.ref) for g in git], [
+            ("repo", "https://github.com/a/repo.git", "HEAD"),
+            ("named", "https://e.org/x", "refs/heads/dev"),
+            ("lib", "https://e.org/lib.git", "refs/tags/v1"),
+            ("pinned", "https://e.org/pinned", "abc123"),
+        ])
+        self.assertEqual(other, [])
+        self.assertEqual(info.vcs_sources("aarch64")[1], ["svn+https://e.org/svn"])
 
     def test_pkgfile(self):
         f = srcinfo.parse_pkgfile("qt5-location-5.15.19+kde+r7-1-x86_64.pkg.tar.zst")
@@ -96,6 +118,42 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(forced.items["a"].status, Status.BUILD)
         self.assertNotIn("b", forced.items)
 
+    def test_vcs_package_resolved_from_recorded_commits(self):
+        repo = Repo({
+            "same": {"vcs": True, "source": ["git+https://e.org/same.git"]},
+            "moved": {"vcs": True, "source": ["git+https://e.org/moved.git"]},
+            "bumped": {"vcs": True, "source": ["git+https://e.org/bumped.git"]},
+            "unrecorded": {"vcs": True, "source": ["git+https://e.org/unrecorded.git"]},
+            "offline": {"vcs": True, "source": ["git+https://e.org/offline.git"]},
+        })
+
+        def entry(name, rel="1", commits=None):
+            e = {"version": f"0.r5.gabc-{rel}", "sha256": "x", "filename": f"{name}-0.r5.gabc-{rel}-x86_64.pkg.tar.zst"}
+            return e | ({"commits": commits} if commits else {})
+        state = {"packages": {
+            "same": entry("same", commits={"same": "c1"}),
+            "moved": entry("moved", commits={"moved": "c1"}),
+            "bumped": entry("bumped", rel="0", commits={"bumped": "c1"}),  # .SRCINFO has pkgrel 1
+            "unrecorded": entry("unrecorded"),
+            "offline": entry("offline", commits={"offline": "c1"}),
+        }}
+        published = {e["filename"] for e in state["packages"].values()}
+        asked = []
+
+        def resolver(lookups):
+            asked.extend(lookups)
+            return {"same": {"same": "c1"}, "moved": {"moved": "c2"}, "offline": RuntimeError("timed out")}
+        plan = repo.plan(published=published, state=state, resolver=resolver)
+        status = {pid: (i.status, i.reason) for pid, i in plan.items.items()}
+        self.assertEqual(status["same"][0], Status.PUBLISHED)
+        self.assertEqual(status["moved"], (Status.CHECK, "new commits in moved"))
+        self.assertEqual(status["bumped"][0], Status.CHECK)
+        self.assertEqual(status["unrecorded"], (Status.CHECK, "no source commits recorded"))
+        self.assertEqual(status["offline"], (Status.CHECK, "timed out"))
+        self.assertEqual(sorted(asked), ["moved", "offline", "same"])  # only packages with a usable record
+        forced = repo.plan(["same"], published=published, state=state, resolver=resolver, force=True)
+        self.assertEqual(forced.items["same"].status, Status.BUILD)
+
     def test_jobs(self):
         repo = Repo({f"p{i}": {} for i in range(12)} | {"lib": {}, "app": {"depends": ["lib"]}})
         plan = repo.plan(published=set())
@@ -108,6 +166,8 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(any(job.packages[i:i + 2] == ["lib", "app"] for job in limited for i in range(len(job.packages))))
         # A unit's job does not depend on which other units need building
         smaller = jobs([repo.plan(["p0", "p1", "p2"], published=set())], 4)
+        idle = repo.plan(published={f"{p}-1-1-x86_64.pkg.tar.zst" for p in plan.items})  # nothing to build
+        self.assertEqual(jobs([idle], 4), [])
         where = {pid: job.cache for job in limited for pid in job.packages}
         self.assertTrue(all(where[pid] == job.cache for job in smaller for pid in job.packages))
 
@@ -147,6 +207,21 @@ class PublishDecisionTest(unittest.TestCase):
         self.assertEqual(d.delete, {"a-1-1-x86_64.pkg.tar.zst", "a-1-1-x86_64.pkg.tar.zst.sig"})
         self.assertEqual(d.state["packages"]["a"]["version"], "2-1")
         self.assertTrue(any(s.startswith("WARNING c") for s in d.skipped))
+
+    def test_records_source_commits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            new = Path(tmp) / "a-2-1-x86_64.pkg.tar.zst"
+            new.write_bytes(b"a2")
+            state = {"packages": {
+                "a": {"version": "1-1", "sha256": "x", "filename": "a-1-1-x86_64.pkg.tar.zst"},
+                "b": {"version": "1-1", "sha256": "y", "filename": "b-1-1-x86_64.pkg.tar.zst"},
+            }}
+            assets = {"a-1-1-x86_64.pkg.tar.zst", "b-1-1-x86_64.pkg.tar.zst"}
+            sources = {new.name: {"a": "c2"}, "b-1-1-x86_64.pkg.tar.zst": {"b": "c1"},
+                       "b-0-1-x86_64.pkg.tar.zst": {"b": "c0"}}  # another version: ignored
+            d = publish.decide([new], state, assets, keep_only_latest=lambda n: False, sources=sources)
+            self.assertEqual(d.state["packages"]["a"]["commits"], {"a": "c2"})
+            self.assertEqual(d.state["packages"]["b"]["commits"], {"b": "c1"})  # skipped build, recorded
 
     def test_epoch_state_from_before_the_rename(self):
         f = self.file("w-1.4.0-1-x86_64.pkg.tar.zst")

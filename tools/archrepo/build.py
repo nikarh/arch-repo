@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -185,7 +186,10 @@ class Builder:
                 with open(log_path, "a") as log:
                     log.write(f"\n==> attempt {attempt} failed (exit {rc}), retrying\n")
 
+        recipe = work / "recipe"
         if rc == SKIPPED_EXIT:
+            found = (recipe / ".archrepo-files").read_text().split()
+            self._write_sources(node, recipe, [srcinfo.asset_name(n) for n in found])
             return done(Outcome.SKIPPED, "already published")
         if rc != 0:
             self._drop_cached_clones(node)
@@ -203,7 +207,19 @@ class Builder:
             dest = self.out / name
             shutil.move(path, dest)
             files.append(dest)
+        self._write_sources(node, recipe, names)
         return done(Outcome.BUILT, ", ".join(names), files)
+
+    def _write_sources(self, node: Node, recipe: Path, files: list[str]) -> None:
+        """<id>.vcs.json next to the packages: the source commits a VCS
+        package's files were built from, which publish records in state.json."""
+        commits_file = recipe / ".archrepo-commits"
+        if not node.vcs or not commits_file.exists():
+            return
+        commits = dict(line.split("\t", 1) for line in commits_file.read_text().splitlines() if "\t" in line)
+        self.out.mkdir(parents=True, exist_ok=True)
+        (self.out / f"{node.id}.vcs.json").write_text(
+            json.dumps({"files": files, "commits": commits}, indent=2, sort_keys=True) + "\n")
 
     def run(self) -> dict[str, Result]:
         todo = self.plan.to_build()

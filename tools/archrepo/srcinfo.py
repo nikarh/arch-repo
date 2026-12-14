@@ -78,6 +78,52 @@ class SrcInfo:
     def filenames(self, arch: str) -> list[str]:
         return [self.filename(n, arch) for n in self.pkgnames(arch)]
 
+    @property
+    def pkgrel(self) -> str:
+        return self.base["pkgrel"][0]
+
+    @property
+    def epoch(self) -> str:
+        return self.base.get("epoch", [""])[0]
+
+    def vcs_sources(self, arch: str) -> tuple[list[GitSource], list[str]]:
+        """The git sources, and any other VCS sources (svn, hg, bzr, fossil),
+        whose revision cannot be looked up without a checkout."""
+        git, other = [], []
+        for entry in self.base.get("source", []) + self.base.get(f"source_{arch}", []):
+            name, sep, location = entry.partition("::")
+            if not sep:
+                name, location = "", entry
+            scheme = location.split("://", 1)[0]
+            if scheme == "git" or scheme.startswith("git+"):
+                git.append(GitSource.parse(name, location))
+            elif scheme.split("+", 1)[0] in ("svn", "hg", "bzr", "fossil"):
+                other.append(entry)
+        return git, other
+
+
+@dataclass(frozen=True)
+class GitSource:
+    dir: str  # the checkout's directory under makepkg's src/
+    url: str
+    ref: str  # HEAD, refs/heads/<branch>, refs/tags/<tag>, or a commit hash
+
+    @staticmethod
+    def parse(name: str, location: str) -> GitSource:
+        url, _, fragment = location.removeprefix("git+").partition("#")
+        url = url.partition("?")[0]
+        fragment = fragment.partition("?")[0]  # #tag=v1?signed
+        kind, _, value = fragment.partition("=")
+        ref = {"": "HEAD", "branch": f"refs/heads/{value}", "tag": f"refs/tags/{value}", "commit": value}.get(kind)
+        if ref is None:
+            raise ValueError(f"unsupported git source fragment: {location}")
+        # makepkg's directory name: the last path component, cut at ".git"
+        return GitSource(name or url.rstrip("/").rsplit("/", 1)[-1].split(".git", 1)[0], url, ref)
+
+    @property
+    def pinned(self) -> bool:
+        return not (self.ref == "HEAD" or self.ref.startswith("refs/"))
+
 
 def parse(text: str) -> SrcInfo:
     pkgbase = None

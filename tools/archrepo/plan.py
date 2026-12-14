@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import zlib
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -176,15 +177,16 @@ def jobs(plans: list[ArchPlan], max_jobs: int | None) -> list[Job]:
     unit goes to a job by a hash of its first package, so the same unit lands
     in the same job whatever else needs building."""
     work = [(plan, plan.units()) for plan in plans]
-    work = [(plan, units) for plan, units in work if units]
     out: list[Job] = []
     if max_jobs is None:
         for plan, units in work:
             out += [Job(plan.arch, unit, _job_name([unit]), unit[0]) for unit in units]
         return out
-    total = sum(len(plan.graph.nodes) for plan, _ in work)
-    shares = [max(1, round(max_jobs * len(plan.graph.nodes) / total)) for plan, _ in work]
-    while sum(shares) > max(max_jobs, len(work)):
+    # Shares come from every planned arch, not only those with work tonight,
+    # so a unit's job (and its compiler cache) stays put.
+    total = sum(len(plan.graph.nodes) for plan in plans) or 1
+    shares = [max(1, round(max_jobs * len(plan.graph.nodes) / total)) for plan in plans]
+    while sum(shares) > max(max_jobs, len(plans)):
         shares[shares.index(max(shares))] -= 1
     for (plan, units), share in zip(work, shares, strict=True):
         buckets: dict[int, list[list[str]]] = defaultdict(list)
@@ -201,13 +203,51 @@ def _job_name(units: list[list[str]]) -> str:
     return name if len(name) <= 60 else name[:57] + "..."
 
 
-def decide(node: Node, arch: str, published: set[str] | None, force: bool) -> tuple[Status, str]:
+Resolver = Callable[[dict[str, list[srcinfo.GitSource]]], dict[str, "dict[str, str] | Exception"]]
+
+
+def recorded_commits(node: Node, arch: str, state: dict, published: set[str]) -> tuple[dict[str, str] | None, str]:
+    """The source commits the published build of a VCS package was made
+    from, as publish records them in state.json; None (and why) when there is
+    no usable record. A pkgrel or epoch change makes the record stale."""
+    records = []
+    for pkgname in node.info.pkgnames(arch):
+        entry = state.get("packages", {}).get(pkgname)
+        if entry is None or srcinfo.asset_name(entry.get("filename", "")) not in published:
+            return None, f"{pkgname} not published"
+        version = srcinfo.asset_name(entry["version"])
+        if version.rsplit("-", 1)[-1] != node.info.pkgrel or (
+                node.info.epoch and not version.startswith(f"{node.info.epoch}.")):
+            return None, f"published {entry['version']}, .SRCINFO has pkgrel {node.info.pkgrel}"
+        if "commits" not in entry:
+            return None, "no source commits recorded"
+        records.append(entry["commits"])
+    if not records or any(r != records[0] for r in records):
+        return None, "no source commits recorded"
+    return records[0], ""
+
+
+def decide(node: Node, arch: str, published: set[str] | None, force: bool,
+           current: dict[str, str] | Exception | None = None,
+           recorded: tuple[dict[str, str] | None, str] | None = None) -> tuple[Status, str]:
+    """current: for a VCS package, its sources' commits now (or why they
+    could not be looked up); recorded: what recorded_commits() returned."""
     if force:
         return Status.BUILD, "forced"
     if published is None:
         return Status.BUILD, "release not checked"
     if node.vcs:
-        return Status.CHECK, "VCS package, version known after fetching"
+        commits, why = recorded or (None, "release state not read")
+        if commits is None:
+            return Status.CHECK, why
+        if isinstance(current, Exception):
+            return Status.CHECK, str(current)
+        if current is None:
+            return Status.CHECK, "sources not looked up"
+        changed = sorted(d for d in current.keys() | commits.keys() if current.get(d) != commits.get(d))
+        if changed:
+            return Status.CHECK, f"new commits in {', '.join(changed)}"
+        return Status.PUBLISHED, "published, sources unchanged"
     missing = [f for f in node.info.filenames(arch) if f not in published]
     if missing:
         return Status.BUILD, f"{node.info.version} not published"
@@ -221,10 +261,16 @@ def make_plan(
     *,
     with_deps: bool = True,
     force: bool = False,
+    state: dict | None = None,
+    resolver: Resolver | None = None,
 ) -> ArchPlan:
     """requested: package ids, or None for every package. Their local
     dependencies are added unless with_deps is false; a dependency the
-    release already has is then installed from the release."""
+    release already has is installed from the release.
+
+    VCS packages: with the release's state and a resolver (vcs.resolve_many),
+    one whose sources are at the commits its published build recorded is
+    published; otherwise the build fetches it and decides."""
     if requested:
         selected = {pid for pid in requested if pid in graph.nodes}
         if with_deps:
@@ -234,9 +280,26 @@ def make_plan(
         selected = set(graph.nodes)
         forced = selected if force else set()
 
+    recorded: dict[str, tuple[dict[str, str] | None, str]] = {}
+    lookups: dict[str, list[srcinfo.GitSource]] = {}
+    if published is not None and state is not None:
+        for pid in selected - forced:
+            node = graph.nodes[pid]
+            if not node.vcs:
+                continue
+            git, other = node.info.vcs_sources(graph.arch)
+            if other or not git:
+                recorded[pid] = (None, "no git sources to look up" if not other else "non-git VCS source")
+                continue
+            recorded[pid] = recorded_commits(node, graph.arch, state, published)
+            if recorded[pid][0] is not None:
+                lookups[pid] = git
+    current = resolver(lookups) if lookups and resolver else {}
+
     items = {}
     for pid in graph.order:
         if pid in selected:
-            status, reason = decide(graph.nodes[pid], graph.arch, published, pid in forced)
+            status, reason = decide(graph.nodes[pid], graph.arch, published, pid in forced,
+                                    current.get(pid), recorded.get(pid))
             items[pid] = Item(pid, status, reason)
     return ArchPlan(graph, items)
