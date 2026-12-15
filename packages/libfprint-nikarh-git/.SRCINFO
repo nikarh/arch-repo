@@ -1,0 +1,30 @@
+pkgbase = libfprint-nikarh-git
+	pkgdesc = Library for fingerprint readers (nikarh's fork)
+	pkgver = 1.94.100.r3.gcada40d
+	pkgrel = 1
+	url = https://github.com/nikarh/libfprint
+	arch = x86_64
+	groups = fprint
+	license = LGPL-2.1-or-later
+	makedepends = git
+	makedepends = glib2-devel
+	makedepends = gobject-introspection
+	makedepends = gtk-doc
+	makedepends = meson
+	makedepends = python-cairo
+	makedepends = python-gobject
+	makedepends = systemd
+	depends = glib2
+	depends = glibc
+	depends = libgcc
+	depends = libgudev
+	depends = libgusb
+	depends = openssl
+	depends = pixman
+	provides = libfprint=1.94.100
+	provides = libfprint-2.so
+	conflicts = libfprint
+	source = libfprint::git+https://github.com/nikarh/libfprint.git#branch=main
+	b2sums = SKIP
+
+pkgname = libfprint-nikarh-git

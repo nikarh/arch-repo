@@ -31,6 +31,7 @@ it87-dkms-git = { prune = true }
 joystickwake = {}
 kvantum-theme-dracula-git = { prune = true }
 latvia-eid-middleware = {}
+libfprint-nikarh-git = { prune = true }
 libva-headless = {}
 micro-locker = {}
 openscad-bosl2-git = { prune = true }

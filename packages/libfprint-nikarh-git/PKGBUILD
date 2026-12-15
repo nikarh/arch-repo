@@ -1,0 +1,53 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+# Based on the official libfprint package by Jan Alexander Steffens (heftig) <heftig@archlinux.org>
+
+# My fork: the latest libfprint release with fixes for readers that fail to start. Its README has the rest.
+_pkgname=libfprint
+pkgname=$_pkgname-nikarh-git
+pkgver=1.94.100.r3.gcada40d
+pkgrel=1
+pkgdesc="Library for fingerprint readers (nikarh's fork)"
+url="https://github.com/nikarh/libfprint"
+arch=(x86_64)
+license=(LGPL-2.1-or-later)
+depends=(
+  glib2
+  glibc
+  libgcc
+  libgudev
+  libgusb
+  openssl
+  pixman
+)
+makedepends=(
+  git
+  glib2-devel
+  gobject-introspection
+  gtk-doc
+  meson
+  python-cairo
+  python-gobject
+  systemd
+)
+provides=("$_pkgname=${pkgver%.r*}" libfprint-2.so)
+conflicts=("$_pkgname")
+groups=(fprint)
+source=("$_pkgname::git+$url.git#branch=main")
+b2sums=('SKIP')
+
+pkgver() {
+  cd "$_pkgname"
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+  # All drivers, with the virtual ones that fprintd's tests need
+  arch-meson "$_pkgname" build -D drivers=all -D installed-tests=false
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+}
+
+# vim: ts=2 sw=2 et
