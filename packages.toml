@@ -47,6 +47,7 @@ qt5-webchannel = {}
 quickemu-git = { prune = true }
 shikane = {}
 sunshine = {}
+sway-nikarh-git = { prune = true }
 sway-nvidia-session = {}
 systemd-boot-pacman-hook = { arch = ["x86_64", "aarch64"] }
 ttf-nanum = {}

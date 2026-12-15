@@ -1,0 +1,7 @@
+*
+!.gitignore
+!.SRCINFO
+!PKGBUILD
+!50-systemd-user.conf
+!sway-portals.conf
+!sway.install
