@@ -1,13 +1,12 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
 # Based on the official hyprlock package by Caleb Maclennan <caleb@alerque.com>
 
-# hyprlock with my fixes: no black flash on sway when locking, fades from the desktop, faster start
+# My fork: no black flash on sway when locking, and a greeter mode for greetd (--greeter). Its README has the rest.
 _pkgname=hyprlock
-_branch=flicker-free-lock
-pkgname=$_pkgname-git
-pkgver=0.9.8.r8.g57201c1
+pkgname=$_pkgname-nikarh-git
+pkgver=0.9.8.r11.gdabf5c8
 pkgrel=1
-pkgdesc="Hyprland's GPU-accelerated screen locking utility (nikarh's fork)"
+pkgdesc="Hyprland's GPU-accelerated screen locking utility, also as a greetd greeter (nikarh's fork)"
 arch=('x86_64')
 url="https://github.com/nikarh/hyprlock"
 license=('BSD-3-Clause')
@@ -34,10 +33,12 @@ makedepends=(
   'hyprwayland-scanner'
   'wayland-protocols'
 )
+optdepends=('greetd: to use it as the login screen')
 provides=("$_pkgname=${pkgver%.g*}")
 conflicts=("$_pkgname")
+replaces=("$_pkgname-git")
 backup=("etc/pam.d/$_pkgname")
-source=("$_pkgname::git+$url.git#branch=$_branch")
+source=("$_pkgname::git+$url.git#branch=main")
 sha256sums=('SKIP')
 
 pkgver() {

@@ -1,6 +1,6 @@
-pkgbase = hyprlock-git
-	pkgdesc = Hyprland's GPU-accelerated screen locking utility (nikarh's fork)
-	pkgver = 0.9.8.r8.g57201c1
+pkgbase = hyprlock-nikarh-git
+	pkgdesc = Hyprland's GPU-accelerated screen locking utility, also as a greetd greeter (nikarh's fork)
+	pkgver = 0.9.8.r11.gdabf5c8
 	pkgrel = 1
 	url = https://github.com/nikarh/hyprlock
 	arch = x86_64
@@ -24,13 +24,15 @@ pkgbase = hyprlock-git
 	depends = pango
 	depends = sdbus-cpp
 	depends = wayland
-	provides = hyprlock=0.9.8.r8
+	optdepends = greetd: to use it as the login screen
+	provides = hyprlock=0.9.8.r11
 	conflicts = hyprlock
+	replaces = hyprlock-git
 	backup = etc/pam.d/hyprlock
-	source = hyprlock::git+https://github.com/nikarh/hyprlock.git#branch=flicker-free-lock
+	source = hyprlock::git+https://github.com/nikarh/hyprlock.git#branch=main
 	sha256sums = SKIP
 
-pkgname = hyprlock-git
+pkgname = hyprlock-nikarh-git
 	depends = cairo
 	depends = glibc
 	depends = hyprgraphics
