@@ -1,0 +1,46 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+# Based on the official pasystray package by Robin Candau <antiz@archlinux.org>
+
+# The official build crashes on Wayland (it calls Xlib without an X11 display) and only has an XEmbed
+# tray icon, which waybar doesn't show. Without X11 and with AppIndicator both work.
+_pkgname=pasystray
+pkgname=$_pkgname-wayland
+pkgver=0.8.2
+pkgrel=1
+pkgdesc="PulseAudio system tray, built for Wayland (AppIndicator, no X11)"
+arch=('x86_64')
+url="https://github.com/christophgysin/pasystray"
+license=('LGPL-2.1-only')
+depends=(
+  'avahi'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'libappindicator'
+  'libnotify'
+  'libpulse'
+)
+optdepends=(
+  'paprefs: Launch PulseAudio preferences from tray icon'
+  'pavucontrol: Launch PulseAudio mixer from tray icon'
+  'pulseaudio: To control a local pulseaudio instance'
+)
+provides=("$_pkgname=$pkgver")
+conflicts=("$_pkgname")
+source=("$_pkgname-$pkgver.tar.gz::$url/archive/$pkgver.tar.gz")
+sha512sums=('a4c2c257678c161ed2daf53249bc4acf50002cd8485ce031fe98d20540ec684011651fc0e5e66cd925131629630371a834660b0da69c53dbd14521ed268d13ef')
+
+build() {
+  cd "$_pkgname-$pkgver"
+  # 0.8.2 doesn't compile as C23, GCC's default since 15
+  export CFLAGS+=" -std=gnu17"
+
+  autoreconf -fi
+  ./configure --prefix=/usr --sysconfdir=/etc \
+    --disable-x11 --disable-statusicon --enable-appindicator
+  make
+}
+
+package() {
+  make -C "$_pkgname-$pkgver" DESTDIR="$pkgdir" install
+}
