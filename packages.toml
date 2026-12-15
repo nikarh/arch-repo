@@ -26,6 +26,7 @@ env-secrets = {}
 eparakstitajs3 = {}
 epson-inkjet-printer-escpr = {}
 gtk2 = { heavy = true }  # ~5 min cold
+hyprlock-git = { prune = true }
 it87-dkms-git = { prune = true }
 joystickwake = {}
 kvantum-theme-dracula-git = { prune = true }

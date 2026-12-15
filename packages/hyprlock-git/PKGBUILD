@@ -1,0 +1,71 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+# Based on the official hyprlock package by Caleb Maclennan <caleb@alerque.com>
+
+# hyprlock with my fixes: no black flash on sway when locking, fades from the desktop, faster start
+_pkgname=hyprlock
+_branch=flicker-free-lock
+pkgname=$_pkgname-git
+pkgver=0.9.8.r8.g57201c1
+pkgrel=1
+pkgdesc="Hyprland's GPU-accelerated screen locking utility (nikarh's fork)"
+arch=('x86_64')
+url="https://github.com/nikarh/hyprlock"
+license=('BSD-3-Clause')
+depends=(
+  'cairo'
+  'glibc'
+  'hyprgraphics'
+  'hyprlang'
+  'hyprutils'
+  'libdrm'
+  'libgcc'
+  'libglvnd'
+  'libstdc++'
+  'libxkbcommon'
+  'mesa'
+  'pam'
+  'pango'
+  'sdbus-cpp'
+  'wayland'
+)
+makedepends=(
+  'cmake'
+  'git'
+  'hyprwayland-scanner'
+  'wayland-protocols'
+)
+provides=("$_pkgname=${pkgver%.g*}")
+conflicts=("$_pkgname")
+backup=("etc/pam.d/$_pkgname")
+source=("$_pkgname::git+$url.git#branch=$_branch")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_pkgname"
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+  cmake -S "$_pkgname" -B build \
+    -D CMAKE_INSTALL_PREFIX=/usr \
+    -D CMAKE_BUILD_TYPE=Release
+  cmake --build build
+}
+
+package() {
+  # The linked versions, so an update of these libraries can't leave a lock screen that doesn't start
+  depends+=(
+    'libEGL.so'
+    'libhyprgraphics.so'
+    'libhyprlang.so'
+    'libhyprutils.so'
+    'libpam.so'
+    'libsdbus-c++.so'
+    'libwayland-client.so'
+    'libwayland-egl.so'
+    'libxkbcommon.so'
+  )
+
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "$_pkgname/LICENSE" -t "$pkgdir/usr/share/licenses/$pkgname/"
+}
