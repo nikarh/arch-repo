@@ -1,0 +1,33 @@
+pkgbase = herdr-app
+	pkgdesc = Desktop app for terminals and coding agents that keep running
+	pkgver = 0.1.21
+	pkgrel = 1
+	url = https://github.com/herdrdev/herdr-app
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	depends = glibc
+	depends = herdr-core>=0.1.11
+	depends = hicolor-icon-theme
+	depends = libgcc
+	depends = libglvnd
+	depends = libxcb
+	depends = libxkbcommon
+	depends = libxkbcommon-x11
+	depends = vulkan-icd-loader
+	depends = wayland
+	optdepends = vulkan-driver: a Vulkan driver for the GPU, needed to draw the window
+	optdepends = git: repository details of spaces
+	optdepends = libpulse: notification sounds
+	optdepends = xdg-utils: open links
+	conflicts = herdr-app-bin
+	replaces = herdr-app-bin
+	options = !debug
+	source = herdr-app.desktop
+	sha256sums = 2cc1199525a1bac6364a7397363f96a00db3faaf51aea049f9d4a7f694ef885a
+	source_x86_64 = herdr-app-0.1.21-x86_64.tar.gz::https://releases.herdr.dev/app/0.1.21/herdr-app-linux-x86_64.tar.gz
+	sha256sums_x86_64 = bcd5055b2309268cdd9e7fa4b6ddfa3e3abc5c6ffb133dcbe61cea44a4a51d35
+	source_aarch64 = herdr-app-0.1.21-aarch64.tar.gz::https://releases.herdr.dev/app/0.1.21/herdr-app-linux-aarch64.tar.gz
+	sha256sums_aarch64 = cf5f607729cbd2a67142ceeadfb0806cef07c7367e4e87dc3800e53efb8bbfa2
+
+pkgname = herdr-app

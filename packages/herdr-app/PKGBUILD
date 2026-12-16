@@ -1,0 +1,46 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=herdr-app
+pkgver=0.1.21
+pkgrel=1
+pkgdesc="Desktop app for terminals and coding agents that keep running"
+arch=('x86_64' 'aarch64')
+url="https://github.com/herdrdev/herdr-app"
+license=('Apache-2.0')
+# herdr-core: at least core_min of https://releases.herdr.dev/app/latest.json
+depends=('glibc'
+         'herdr-core>=0.1.11'
+         'hicolor-icon-theme'
+         'libgcc'
+         'libglvnd'
+         'libxcb'
+         'libxkbcommon'
+         'libxkbcommon-x11'
+         'vulkan-icd-loader'
+         'wayland')
+optdepends=('vulkan-driver: a Vulkan driver for the GPU, needed to draw the window'
+            'git: repository details of spaces'
+            'libpulse: notification sounds'
+            'xdg-utils: open links')
+replaces=("${pkgname}-bin")
+conflicts=("${pkgname}-bin")
+options=('!debug')
+
+# Upstream's binaries: a source build needs Zig 0.16, Arch has a newer one.
+# Versions and checksums: https://releases.herdr.dev/app/latest.json
+source=("herdr-app.desktop")
+source_x86_64=("herdr-app-${pkgver}-x86_64.tar.gz::https://releases.herdr.dev/app/${pkgver}/herdr-app-linux-x86_64.tar.gz")
+source_aarch64=("herdr-app-${pkgver}-aarch64.tar.gz::https://releases.herdr.dev/app/${pkgver}/herdr-app-linux-aarch64.tar.gz")
+
+sha256sums=('2cc1199525a1bac6364a7397363f96a00db3faaf51aea049f9d4a7f694ef885a')
+sha256sums_x86_64=('bcd5055b2309268cdd9e7fa4b6ddfa3e3abc5c6ffb133dcbe61cea44a4a51d35')
+sha256sums_aarch64=('cf5f607729cbd2a67142ceeadfb0806cef07c7367e4e87dc3800e53efb8bbfa2')
+
+package() {
+	cd herdr-app
+
+	# The app updates itself when herdr-app.svg is next to its binary, so only the binary goes to /usr/bin.
+	install -Dm755 herdr-app "${pkgdir}/usr/bin/herdr-app"
+	install -Dm644 herdr-app.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/herdr-app.svg"
+	install -Dm644 ../herdr-app.desktop "${pkgdir}/usr/share/applications/herdr-app.desktop"
+	install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" LICENSE THIRD-PARTY-NOTICES
+}

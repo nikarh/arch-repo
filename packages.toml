@@ -26,6 +26,9 @@ env-secrets = {}
 eparakstitajs3 = {}
 epson-inkjet-printer-escpr = {}
 gtk2 = { heavy = true }  # ~5 min cold
+herdr = {}
+herdr-app = {}
+herdr-core = {}
 hyprlock-nikarh-git = { prune = true }
 it87-dkms-git = { prune = true }
 joystickwake = {}

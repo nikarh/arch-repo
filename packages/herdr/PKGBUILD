@@ -1,0 +1,36 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=herdr
+pkgver=0.9.5
+pkgrel=1
+pkgdesc="Terminal workspace manager for AI coding agents"
+arch=('x86_64' 'aarch64')
+url="https://github.com/herdrdev/herdr"
+license=('Apache-2.0')
+replaces=("${pkgname}-bin")
+conflicts=("${pkgname}-bin")
+options=('!debug')
+
+# Upstream's static binaries: a source build needs Zig 0.16, Arch has a newer one.
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/herdrdev/herdr/v${pkgver}/LICENSE")
+source_x86_64=("herdr-${pkgver}-x86_64::${url}/releases/download/v${pkgver}/herdr-linux-x86_64")
+source_aarch64=("herdr-${pkgver}-aarch64::${url}/releases/download/v${pkgver}/herdr-linux-aarch64")
+
+sha256sums=('c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4')
+sha256sums_x86_64=('14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d')
+sha256sums_aarch64=('17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c')
+
+build() {
+	install -m755 "herdr-${pkgver}-${CARCH}" herdr
+	local shell
+	for shell in bash zsh fish; do
+		./herdr completion "${shell}" > "herdr.${shell}"
+	done
+}
+
+package() {
+	install -Dm755 herdr "${pkgdir}/usr/bin/herdr"
+	install -Dm644 herdr.bash "${pkgdir}/usr/share/bash-completion/completions/herdr"
+	install -Dm644 herdr.zsh "${pkgdir}/usr/share/zsh/site-functions/_herdr"
+	install -Dm644 herdr.fish "${pkgdir}/usr/share/fish/vendor_completions.d/herdr.fish"
+	install -Dm644 "LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

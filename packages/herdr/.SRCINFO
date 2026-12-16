@@ -1,0 +1,19 @@
+pkgbase = herdr
+	pkgdesc = Terminal workspace manager for AI coding agents
+	pkgver = 0.9.5
+	pkgrel = 1
+	url = https://github.com/herdrdev/herdr
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	conflicts = herdr-bin
+	replaces = herdr-bin
+	options = !debug
+	source = LICENSE-0.9.5::https://raw.githubusercontent.com/herdrdev/herdr/v0.9.5/LICENSE
+	sha256sums = c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+	source_x86_64 = herdr-0.9.5-x86_64::https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64
+	sha256sums_x86_64 = 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+	source_aarch64 = herdr-0.9.5-aarch64::https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-aarch64
+	sha256sums_aarch64 = 17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
+
+pkgname = herdr

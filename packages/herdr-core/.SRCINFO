@@ -1,0 +1,17 @@
+pkgbase = herdr-core
+	pkgdesc = Run programs and coding agents in terminals that stay alive after you leave (hc)
+	pkgver = 0.1.23
+	pkgrel = 1
+	url = https://github.com/herdrdev/herdr-core
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	conflicts = herdr-core-bin
+	replaces = herdr-core-bin
+	options = !debug
+	source_x86_64 = herdr-core-0.1.23-x86_64.tar.gz::https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
+	sha256sums_x86_64 = c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+	source_aarch64 = herdr-core-0.1.23-aarch64.tar.gz::https://releases.herdr.dev/core/0.1.23/herdr-core-linux-aarch64.tar.gz
+	sha256sums_aarch64 = 7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d
+
+pkgname = herdr-core

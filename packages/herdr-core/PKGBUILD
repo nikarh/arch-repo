@@ -1,0 +1,25 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=herdr-core
+pkgver=0.1.23
+pkgrel=1
+pkgdesc="Run programs and coding agents in terminals that stay alive after you leave (hc)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/herdrdev/herdr-core"
+license=('Apache-2.0')
+replaces=("${pkgname}-bin")
+conflicts=("${pkgname}-bin")
+options=('!debug')
+
+# Upstream's static binaries: a source build needs Zig 0.16, Arch has a newer one.
+# Versions and checksums: https://releases.herdr.dev/core/latest.json
+source_x86_64=("herdr-core-${pkgver}-x86_64.tar.gz::https://releases.herdr.dev/core/${pkgver}/herdr-core-linux-x86_64.tar.gz")
+source_aarch64=("herdr-core-${pkgver}-aarch64.tar.gz::https://releases.herdr.dev/core/${pkgver}/herdr-core-linux-aarch64.tar.gz")
+
+sha256sums_x86_64=('c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d')
+sha256sums_aarch64=('7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d')
+
+package() {
+	install -Dm755 herdr-core "${pkgdir}/usr/bin/herdr-core"
+	ln -s herdr-core "${pkgdir}/usr/bin/hc"
+	install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" LICENSE THIRD-PARTY-NOTICES
+}
