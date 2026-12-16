@@ -29,6 +29,7 @@ gtk2 = { heavy = true }  # ~5 min cold
 herdr = {}
 herdr-app = {}
 herdr-core = {}
+herdr-preview = { prune = true }
 hyprlock-nikarh-git = { prune = true }
 it87-dkms-git = { prune = true }
 joystickwake = {}

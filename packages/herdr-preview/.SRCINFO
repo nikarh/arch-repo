@@ -1,0 +1,20 @@
+pkgbase = herdr-preview
+	pkgdesc = Terminal workspace manager for AI coding agents, preview builds of the main branch
+	pkgver = 0.9.5.20261205.2049
+	pkgrel = 1
+	url = https://github.com/herdrdev/herdr
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	provides = herdr=0.9.5
+	conflicts = herdr
+	conflicts = herdr-bin
+	options = !debug
+	source = LICENSE-0.9.5.20261205.2049::https://raw.githubusercontent.com/herdrdev/herdr/47171967debc/LICENSE
+	sha256sums = c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+	source_x86_64 = herdr-preview-0.9.5.20261205.2049-x86_64::https://github.com/herdrdev/herdr/releases/download/preview-2026-12-05-47171967debc/herdr-linux-x86_64
+	sha256sums_x86_64 = 61aef1925cd2a6139bcd12a86a208c8c927c554ee55b02af1c774898113a8f63
+	source_aarch64 = herdr-preview-0.9.5.20261205.2049-aarch64::https://github.com/herdrdev/herdr/releases/download/preview-2026-12-05-47171967debc/herdr-linux-aarch64
+	sha256sums_aarch64 = 9f263cff7f5b4299ce6d28e09710fbfc4653eda9a20b19cb257e258d37dd9e56
+
+pkgname = herdr-preview

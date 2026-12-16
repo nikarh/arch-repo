@@ -1,0 +1,38 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=herdr-preview
+# The release it comes after, then when it was built. https://herdr.dev/preview.json
+pkgver=0.9.5.20261205.2049
+_build=2026-12-05-47171967debc
+pkgrel=1
+pkgdesc="Terminal workspace manager for AI coding agents, preview builds of the main branch"
+arch=('x86_64' 'aarch64')
+url="https://github.com/herdrdev/herdr"
+license=('Apache-2.0')
+provides=("herdr=${pkgver%.*.*}")
+conflicts=('herdr' 'herdr-bin')
+options=('!debug')
+
+# Upstream's static binaries: a source build needs Zig 0.16, Arch has a newer one.
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/herdrdev/herdr/${_build##*-}/LICENSE")
+source_x86_64=("herdr-preview-${pkgver}-x86_64::${url}/releases/download/preview-${_build}/herdr-linux-x86_64")
+source_aarch64=("herdr-preview-${pkgver}-aarch64::${url}/releases/download/preview-${_build}/herdr-linux-aarch64")
+
+sha256sums=('c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4')
+sha256sums_x86_64=('61aef1925cd2a6139bcd12a86a208c8c927c554ee55b02af1c774898113a8f63')
+sha256sums_aarch64=('9f263cff7f5b4299ce6d28e09710fbfc4653eda9a20b19cb257e258d37dd9e56')
+
+build() {
+	install -m755 "herdr-preview-${pkgver}-${CARCH}" herdr
+	local shell
+	for shell in bash zsh fish; do
+		./herdr completion "${shell}" > "herdr.${shell}"
+	done
+}
+
+package() {
+	install -Dm755 herdr "${pkgdir}/usr/bin/herdr"
+	install -Dm644 herdr.bash "${pkgdir}/usr/share/bash-completion/completions/herdr"
+	install -Dm644 herdr.zsh "${pkgdir}/usr/share/zsh/site-functions/_herdr"
+	install -Dm644 herdr.fish "${pkgdir}/usr/share/fish/vendor_completions.d/herdr.fish"
+	install -Dm644 "LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
