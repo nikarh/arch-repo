@@ -35,6 +35,7 @@ archrepo validate --srcinfo        # check packages.toml and the recipes
 
 - `Build and Publish Pacman Repo`: nightly, or by hand for chosen packages (`rebuild`, `replace`, `publish`,
   `max_jobs`).
+- `Update Packages`: weekly, moves the packages `tools/update-packages` knows to upstream's newest release.
 - `Remove Packages From Repo Releases`: takes packages out of the releases.
 - `CI`: validates `packages.toml` and the recipes.
 

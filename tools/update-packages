@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Moves packages with upstream releases to the newest one: pkgver, checksums and .SRCINFO.
+#   tools/update-packages [--commit] [package...]     all of them by default; --commit makes a commit per package
+# Needs makepkg, updpkgsums and vercmp (pacman, pacman-contrib), curl and jq.
+set -euo pipefail
+
+all=(herdr herdr-app herdr-core herdr-preview orca-ide slack-desktop)
+
+cd "$(dirname "$0")/../packages"
+
+fetch() { curl -fsSL --retry 5 --retry-delay 10 "$@"; }
+
+# The release GitHub calls latest, which is never a pre-release
+github() {
+	local url
+	url=$(fetch -o /dev/null -w '%{url_effective}' "https://github.com/$1/releases/latest")
+	echo "${url##*/v}"
+}
+
+latest() {
+	case "$1" in
+		herdr) github herdrdev/herdr ;;
+		herdr-app) fetch https://releases.herdr.dev/app/latest.json | jq -r .version ;;
+		herdr-core) fetch https://releases.herdr.dev/core/latest.json | jq -r .version ;;
+		# The release it comes after, the day and the time it was built
+		herdr-preview)
+			fetch https://herdr.dev/preview.json |
+				jq -r '.base_version + "." + (.built_at | fromdate | strftime("%Y%m%d.%H%M"))'
+			;;
+		orca-ide) github stablyai/orca ;;
+		slack-desktop) fetch 'https://slack.com/api/desktop.latestRelease?platform=linux&arch=x64&variant=deb' | jq -r .version ;;
+		*) echo "$1: no known upstream" >&2; return 1 ;;
+	esac
+}
+
+# A version goes into a PKGBUILD, which is a script: nothing but numbers and dots
+is_version() { [[ $1 =~ ^[0-9]+(\.[0-9]+)+$ ]]; }
+
+update() {
+	local pkg=$1 old new core build
+	old=$(sed -n 's/^pkgver=//p' "$pkg/PKGBUILD")
+	new=$(latest "$pkg") || return 1
+	is_version "$new" || { echo "$pkg: not a version: $new" >&2; return 1; }
+	if (( $(vercmp "$new" "$old") <= 0 )); then
+		echo "$pkg: $old is the newest"
+		return 0
+	fi
+	echo "$pkg: $old -> $new"
+	sed -i -e "s/^pkgver=.*/pkgver=$new/" -e 's/^pkgrel=.*/pkgrel=1/' "$pkg/PKGBUILD" || return 1
+	if [[ $pkg == herdr-app ]]; then
+		core=$(fetch https://releases.herdr.dev/app/latest.json | jq -r .core_min) || return 1
+		is_version "$core" || { echo "$pkg: not a version: $core" >&2; return 1; }
+		sed -i "s/'herdr-core>=[^']*'/'herdr-core>=$core'/" "$pkg/PKGBUILD" || return 1
+	fi
+	if [[ $pkg == herdr-preview ]]; then
+		build=$(fetch https://herdr.dev/preview.json | jq -r .build_id) || return 1
+		[[ $build =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]+$ ]] || { echo "$pkg: not a build: $build" >&2; return 1; }
+		sed -i "s/^_build=.*/_build=$build/" "$pkg/PKGBUILD" || return 1
+	fi
+	(cd "$pkg" && updpkgsums && makepkg --printsrcinfo > .SRCINFO) || return 1
+	if [[ -n $commit ]]; then
+		git commit -q -m "chore(packages): update $pkg to $new" -- "$pkg" || return 1
+	fi
+}
+
+commit=
+if [[ ${1-} == --commit ]]; then
+	commit=1
+	shift
+fi
+(( $# )) || set -- "${all[@]}"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export SRCDEST=$tmp BUILDDIR=$tmp
+
+failed=()
+for pkg; do
+	[[ -f $pkg/PKGBUILD ]] || { echo "$pkg: no such package" >&2; exit 2; }
+	cp "$pkg/PKGBUILD" "$pkg/.SRCINFO" "$tmp/"
+	if ! update "$pkg"; then
+		cp "$tmp/PKGBUILD" "$tmp/.SRCINFO" "$pkg/"
+		failed+=("$pkg")
+	fi
+done
+if (( ${#failed[@]} )); then
+	echo "failed, left as they were: ${failed[*]}" >&2
+	exit 1
+fi

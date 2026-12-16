@@ -1,0 +1,62 @@
+name: Update Packages
+
+# Weekly, two hours before the nightly build, which then publishes the new versions. By hand for one needed sooner:
+# run this, then Build and Publish Pacman Repo.
+on:
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: 'Packages to update, space separated (empty: all that tools/update-packages knows)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-packages
+
+jobs:
+  update:
+    name: Update
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed git jq pacman-contrib
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # makepkg doesn't run as root. A package that fails doesn't hold back the others
+      - name: Update
+        id: update
+        continue-on-error: true
+        env:
+          PACKAGES: ${{ inputs.packages }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          useradd -m builder
+          chown -R builder .
+          export HOME=/home/builder
+          # shellcheck disable=SC2086 # package names are split on purpose
+          runuser -u builder -- tools/update-packages --commit $PACKAGES
+
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:main
+
+      - name: Report failed packages
+        if: steps.update.outcome == 'failure'
+        run: exit 1
