@@ -42,6 +42,7 @@ openscad-bosl2-git = { prune = true }
 openscad-git = { prune = true, heavy = true }  # ~15 min cold
 opensnitch-git = { prune = true }
 "openssl-1.0" = { heavy = true }  # ~4 min cold
+orca-ide = { prune = true }
 pasystray-wayland = {}
 plymouth-theme-minimal-dark-git = { prune = true }
 pw-sinksource-status = {}

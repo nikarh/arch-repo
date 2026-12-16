@@ -1,0 +1,67 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=orca-ide
+pkgver=1.4.312
+pkgrel=1
+pkgdesc="Orca, an IDE for running a fleet of coding agents in parallel (bundled Electron)"
+arch=('x86_64')
+url="https://github.com/stablyai/orca"
+license=('MIT')
+depends=('alsa-lib'
+         'at-spi2-core'
+         'cairo'
+         'dbus'
+         'expat'
+         'glib2'
+         'glibc'
+         'gtk3'
+         'hicolor-icon-theme'
+         'libcups'
+         'libgcc'
+         'libnotify'
+         'libsecret'
+         'libstdc++'
+         'libx11'
+         'libxcb'
+         'libxcomposite'
+         'libxdamage'
+         'libxext'
+         'libxfixes'
+         'libxkbcommon'
+         'libxrandr'
+         'mesa'
+         'nspr'
+         'nss'
+         'pango'
+         'systemd-libs'
+         'xdg-utils')
+optdepends=('git: repositories and worktrees'
+            'org.freedesktop.secrets: credential storage'
+            'python-gobject: computer use, agents driving desktop apps'
+            'vulkan-icd-loader: voice transcription on the GPU'
+            'wl-clipboard: computer use, clipboard on Wayland'
+            'xclip: computer use, clipboard on X11'
+            'xdotool: computer use on X11'
+            'xorg-server-xvfb: computer use without a display')
+replaces=("${pkgname}-bin")
+conflicts=("${pkgname}-bin")
+options=('!strip' '!debug')
+
+# Upstream's .deb, this repo builds no JavaScript. /opt/Orca stays, AppArmor profiles go by path.
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/stablyai/orca/v${pkgver}/LICENSE")
+source_x86_64=("orca-ide-${pkgver}-x86_64.deb::${url}/releases/download/v${pkgver}/orca-ide_${pkgver}_amd64.deb")
+noextract=("orca-ide-${pkgver}-x86_64.deb")
+
+sha256sums=('ff1b611f80580d49f4b97e93a97b24eb050b0671b26b8afe16341fab699112f3')
+sha256sums_x86_64=('4447e45146e18a6ff3ac30e7176e50d45110623ccc9de370208929946fbb1e77')
+
+package() {
+	bsdtar -xOf "orca-ide-${pkgver}-x86_64.deb" 'data.tar.*' | bsdtar -xf - --no-same-owner -C "${pkgdir}"
+
+	# What the .deb's postinst does. Orca sees that dpkg didn't install it and leaves updates to pacman.
+	chmod 4755 "${pkgdir}/opt/Orca/chrome-sandbox"
+	install -d "${pkgdir}/usr/bin"
+	ln -s /opt/Orca/resources/bin/orca-ide "${pkgdir}/usr/bin/orca-ide"
+
+	rm -r "${pkgdir}/usr/share/doc"
+	install -Dm644 "LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
