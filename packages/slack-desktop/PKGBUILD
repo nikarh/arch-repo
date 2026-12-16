@@ -1,0 +1,60 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=slack-desktop
+pkgver=4.53.304
+pkgrel=1
+pkgdesc="Slack, the team messenger (bundled Electron)"
+arch=('x86_64')
+url="https://slack.com/downloads/linux"
+license=('LicenseRef-Slack')
+depends=('alsa-lib'
+         'at-spi2-core'
+         'cairo'
+         'dbus'
+         'expat'
+         'glib2'
+         'glibc'
+         'gtk3'
+         'hicolor-icon-theme'
+         'libcups'
+         'libgcc'
+         'libnotify'
+         'libsecret'
+         'libstdc++'
+         'libx11'
+         'libxcb'
+         'libxcomposite'
+         'libxdamage'
+         'libxext'
+         'libxfixes'
+         'libxkbcommon'
+         'libxkbfile'
+         'libxrandr'
+         'mesa'
+         'nspr'
+         'nss'
+         'pango'
+         'systemd-libs'
+         'xdg-utils')
+optdepends=('libappindicator-gtk3: tray icon'
+            'org.freedesktop.secrets: credential storage')
+options=('!strip' '!debug')
+
+source=("slack-desktop-${pkgver}-x86_64.deb::https://downloads.slack-edge.com/desktop-releases/linux/x64/${pkgver}/slack-desktop-${pkgver}-amd64.deb")
+noextract=("slack-desktop-${pkgver}-x86_64.deb")
+sha256sums=('5a454a99a48f062bc54926a1e0316b5984846db43a0bb3c418d4427c5bf6d309')
+
+package() {
+	bsdtar -xOf "slack-desktop-${pkgver}-x86_64.deb" 'data.tar.*' | bsdtar -xf - --no-same-owner -C "${pkgdir}"
+
+	# Its folders are writable for the group
+	chmod -R go-w "${pkgdir}/usr"
+
+	# A cron job that adds Slack's APT repository, and a second copy of the licenses
+	rm -r "${pkgdir}/etc" "${pkgdir}/usr/share/lintian" "${pkgdir}/usr/share/doc"
+
+	# By name, so icon themes can replace it
+	sed -i 's|^Icon=.*|Icon=slack|' "${pkgdir}/usr/share/applications/slack.desktop"
+
+	install -d "${pkgdir}/usr/share/licenses/${pkgname}"
+	ln -s /usr/lib/slack/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

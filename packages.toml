@@ -52,6 +52,7 @@ qt5-sensors = {}
 qt5-webchannel = {}
 quickemu-git = { prune = true }
 shikane = {}
+slack-desktop = { prune = true }
 sunshine = {}
 sway-nikarh-git = { prune = true }
 sway-nvidia-session = {}
