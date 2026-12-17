@@ -62,7 +62,7 @@ pkgbase = sway-nikarh-git
 	conflicts = sway
 	backup = etc/sway/config
 	backup = etc/sway/config.d/50-systemd-user.conf
-	source = sway::git+https://github.com/nikarh/sway.git#branch=main
+	source = sway::git+https://github.com/nikarh/sway.git#branch=nikarh/1.12
 	source = 50-systemd-user.conf
 	source = sway-portals.conf
 	sha512sums = SKIP

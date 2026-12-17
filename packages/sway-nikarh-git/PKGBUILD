@@ -1,8 +1,8 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
 # Based on the official sway package by Brett Cornwall <ainola@archlinux.org> and Robin Candau <antiz@archlinux.org>
 
-# My fork: the latest sway release that takes over from the boot splash and the login screen without a flicker. Its
-# README has the rest. wlroots is built in with a patch, the dependencies from libdisplay-info.so on are for it.
+# My fork: the latest sway release with permissions for programs, and no flicker from the boot splash to the desktop. Its
+# README has the rest. wlroots is built in with patches, the dependencies from libdisplay-info.so on are for it.
 _pkgname=sway
 pkgname=$_pkgname-nikarh-git
 pkgver=1.12.r4.g98b689d
@@ -64,7 +64,8 @@ optdepends=(
   'xdg-desktop-portal-gtk: Default xdg-desktop-portal for file picking'
   'xdg-desktop-portal-wlr: xdg-desktop-portal backend'
 )
-source=("$_pkgname::git+$url.git#branch=main"
+# A branch for each sway release
+source=("$_pkgname::git+$url.git#branch=nikarh/1.12"
         "50-systemd-user.conf"
         "sway-portals.conf")
 install=sway.install

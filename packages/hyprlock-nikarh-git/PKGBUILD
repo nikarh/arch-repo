@@ -38,8 +38,13 @@ provides=("$_pkgname=${pkgver%.g*}")
 conflicts=("$_pkgname")
 replaces=("$_pkgname-git")
 backup=("etc/pam.d/$_pkgname")
-source=("$_pkgname::git+$url.git#branch=main")
-sha256sums=('SKIP')
+# A branch for each hyprlock release
+source=("$_pkgname::git+$url.git#branch=nikarh/0.9.8"
+        'sysusers.conf'
+        'tmpfiles.conf')
+sha256sums=('SKIP'
+            '1c7a47fc80b9d42b2b121900bcdb490111dfeb056cc0d5be4220e29a2ebd834b'
+            '55aad761379a78ea8db4494742112efe48e378eef185401684504db1b5a18757')
 
 pkgver() {
   cd "$_pkgname"
@@ -69,4 +74,8 @@ package() {
 
   DESTDIR="$pkgdir" cmake --install build
   install -Dm644 "$_pkgname/LICENSE" -t "$pkgdir/usr/share/licenses/$pkgname/"
+
+  # setgid with a group of its own, for the permissions of my sway
+  install -Dm644 sysusers.conf "$pkgdir/usr/lib/sysusers.d/$pkgname.conf"
+  install -Dm644 tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/$pkgname.conf"
 }
