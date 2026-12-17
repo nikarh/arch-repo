@@ -4,7 +4,7 @@
 # Needs makepkg, updpkgsums and vercmp (pacman, pacman-contrib), curl and jq.
 set -euo pipefail
 
-all=(herdr herdr-app herdr-core herdr-preview orca-ide slack-desktop)
+all=(herdr herdr-app herdr-core herdr-preview orca-ide paseo slack-desktop)
 
 cd "$(dirname "$0")/../packages"
 
@@ -28,6 +28,7 @@ latest() {
 				jq -r '.base_version + "." + (.built_at | fromdate | strftime("%Y%m%d.%H%M"))'
 			;;
 		orca-ide) github stablyai/orca ;;
+		paseo) github getpaseo/paseo ;;
 		slack-desktop) fetch 'https://slack.com/api/desktop.latestRelease?platform=linux&arch=x64&variant=deb' | jq -r .version ;;
 		*) echo "$1: no known upstream" >&2; return 1 ;;
 	esac
