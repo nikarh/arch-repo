@@ -30,11 +30,7 @@ pkgbase = hyprlock-nikarh-git
 	replaces = hyprlock-git
 	backup = etc/pam.d/hyprlock
 	source = hyprlock::git+https://github.com/nikarh/hyprlock.git#branch=nikarh/0.9.8
-	source = sysusers.conf
-	source = tmpfiles.conf
 	sha256sums = SKIP
-	sha256sums = 1c7a47fc80b9d42b2b121900bcdb490111dfeb056cc0d5be4220e29a2ebd834b
-	sha256sums = 55aad761379a78ea8db4494742112efe48e378eef185401684504db1b5a18757
 
 pkgname = hyprlock-nikarh-git
 	depends = cairo
