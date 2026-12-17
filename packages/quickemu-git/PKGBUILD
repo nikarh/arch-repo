@@ -48,10 +48,9 @@ package() {
   cd "quickemu"
   install -Dm644 LICENSE -t "${pkgdir}/usr/share/licenses/${pkgname}"
 
-  cd docs
-  # remove pandoc invocation, manpages are already in repo. Reported by some users
-  sed -i '/include pandoc-man.mk/d' Makefile
+  install -Dm755 quickemu quickget quickreport chunkcheck -t "${pkgdir}/usr/bin"
 
-  # -j1 avoid a race condition reported and confirmed on 2025-02-10
-  make -j1 PREFIX=/usr DESTDIR="${pkgdir}" install
+  # rendered manpages are in the repo
+  install -Dm644 docs/quickemu.1 docs/quickget.1 -t "${pkgdir}/usr/share/man/man1"
+  install -Dm644 docs/quickemu_conf.5 -t "${pkgdir}/usr/share/man/man5"
 }
