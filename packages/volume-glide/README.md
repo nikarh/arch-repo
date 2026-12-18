@@ -1,7 +1,7 @@
 # volume-glide
 
 The volume keys, like a Mac's: a tap is one of 16 steps, a held key moves the volume smoothly until it is let go, and
-a notification's number and bar follow it. Mute and the microphone's mute too.
+a notification's number follows it (no bar). Mute and the microphone's mute too.
 
 ```
 set $volume VOLUME_GLIDE_ICONS=~/.local/share/icons/bar-icons volume-glide
@@ -14,7 +14,8 @@ bindsym XF86AudioMicMute exec $volume mic-mute
 ```
 
 - The compositor doesn't repeat a held key (`--no-repeat`): it sends the press and the release, and the glide moves
-  the volume in between, 200 ms after the press (as a key repeat would), from one end to the other in 1 s. A held key
+  the volume in between, 200 ms after the press (as a key repeat would), from one end to the other in 0.5 s, or in
+  `VOLUME_GLIDE_SWEEP` seconds (0.1-5). A held key
   starts two programs, not one for each repeat; a hold whose release never comes ends after 10 s.
 - The first key starts the glide in the background; the next ones hand it their key over a socket in
   `$XDG_RUNTIME_DIR`. It talks to the sound server (PipeWire, or PulseAudio) through libpulse and shows the

@@ -79,8 +79,9 @@ echo "== a release with no glide running starts none"
 "$BIN" release up
 [[ $(glides) == 0 ]] && ok "none started" || fail "a release started a glide"
 
-echo "== held: a step, then 100% a second from 200 ms after the press, until the release"
+echo "== held: a step, then 100% a second (VOLUME_GLIDE_SWEEP=1) from 200 ms after the press, until the release"
 state 20 0 40 0
+export VOLUME_GLIDE_SWEEP=1
 samples="$ROOT/samples"
 start=$EPOCHREALTIME
 "$BIN" press up
@@ -99,6 +100,17 @@ awk -v s="$start" -v r="$release" '
       if (t > 0.25 && t - moved > 0.1) { still = t; exit } last = $2; n++ }
     END { if (down) { print "went down"; exit 1 } if (still) { printf "stood still at %.2f s\n", still; exit 1 } }
 ' "$samples" && ok "moves steadily while held" || fail "held key"
+settle
+unset VOLUME_GLIDE_SWEEP
+
+echo "== held without VOLUME_GLIDE_SWEEP: 200% a second, from one end to the other in 0.5 s"
+state 0 0 40 0
+"$BIN" press up
+sleep 0.45
+"$BIN" release up
+held=$(volume)
+# a step + 0.25 s at 200% a second
+near "$held" 56 8 && ok "held 0.45 s: $held%" || fail "held 0.45 s: $held%, not about 56"
 settle
 
 echo "== a hold whose release never came ends"

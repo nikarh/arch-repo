@@ -1,5 +1,5 @@
 // volume-glide: the volume keys, like a Mac's. A tap is one of 16 steps; a held key moves the volume smoothly until it
-// is let go, and a notification's number and bar follow it. Mute and the microphone's mute too.
+// is let go, and a notification's number follows it (no bar). Mute and the microphone's mute too.
 //
 //   volume-glide press up|down     bindsym --no-repeat XF86AudioRaiseVolume exec volume-glide press up
 //   volume-glide release up|down   bindsym --release XF86AudioRaiseVolume exec volume-glide release up
@@ -14,6 +14,8 @@
 //
 // The volume is the sound server's (as in pamixer and pavucontrol), whose percent is already even to the ear. It stays
 // within 0-100%, the balance between channels is kept, and changing it doesn't unmute.
+//
+// Held, it goes from one end to the other in SWEEP seconds, or in VOLUME_GLIDE_SWEEP (0.1-5).
 //
 // Icons: those of the icon theme (audio-volume-*, audio-input-microphone-*), or with VOLUME_GLIDE_ICONS a folder of
 // volume-muted.svg, volume-silent.svg (0%), volume-0.svg (below 10%) and volume-1.svg to volume-3.svg (by thirds).
@@ -41,7 +43,7 @@
 #include <unistd.h>
 
 #define TAP (100.0 / 16.0)  // percent
-#define SPEED 100.0         // percent a second while held: from one end to the other in 1 s
+#define SWEEP 0.5           // s from one end to the other while held, unless VOLUME_GLIDE_SWEEP says otherwise
 #define DELAY 0.2           // a key held this long starts moving on its own, as the compositor's repeat would
 #ifndef LONGEST_HOLD
 #define LONGEST_HOLD 10.0  // a hold whose release never came ends after this, in s (tests build it shorter)
@@ -87,6 +89,7 @@ struct glide {
     pa_io_event *accepting;
     pa_time_event *ticking;  // frames while a key is held, and the idle timeout otherwise
     struct device sink, source;
+    double speed;     // percent a second while held
     double level;     // percent, while a key is held
     double ceiling;   // the most it goes to: 100%, or more when it was already more (set elsewhere)
     int direction;    // of the held key: 1 up, -1 down, 0 none
@@ -139,12 +142,11 @@ static sd_bus *session_bus(struct glide *g) {
     return g->session;
 }
 
-static void notify(struct glide *g, const char *icon, const char *summary, int percent) {
+static void notify(struct glide *g, const char *icon, const char *summary) {
 #ifdef TESTING
     (void)g;
     (void)icon;
     (void)summary;
-    (void)percent;
 #else
     sd_bus *b = session_bus(g);
     if (b == NULL) {
@@ -153,8 +155,7 @@ static void notify(struct glide *g, const char *icon, const char *summary, int p
     sd_bus_error error = SD_BUS_ERROR_NULL;
     int r = sd_bus_call_method(b, "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                                "org.freedesktop.Notifications", "Notify", &error, NULL, "susssasa{sv}i",
-                               "volume-glide", (uint32_t)NOTIFY_ID, icon, summary, "", 0, 1, "value", "i",
-                               (int32_t)percent, (int32_t)1000);
+                               "volume-glide", (uint32_t)NOTIFY_ID, icon, summary, "", 0, 0, (int32_t)1000);
     if (r < 0) {
         (void)fprintf(stderr, "volume-glide: can't show the notification: %s\n",
                       error.message != NULL ? error.message : strerror(-r));
@@ -214,7 +215,7 @@ static void show_volume(struct glide *g, int percent, bool again) {
     volume_icon(g, percent, g->sink.muted, icon, sizeof(icon));
     char summary[48];
     (void)snprintf(summary, sizeof(summary), "Volume %d%%%s", percent, g->sink.muted ? " (muted)" : "");
-    notify(g, icon, summary, percent);
+    notify(g, icon, summary);
 }
 
 // --- The sound server
@@ -455,7 +456,7 @@ static void mute(struct glide *g) {
     } else {
         (void)snprintf(summary, sizeof(summary), "Audio unmuted (%d%%)", percent);
     }
-    notify(g, icon, summary, percent);
+    notify(g, icon, summary);
     g->shown = -1;
 }
 
@@ -481,7 +482,7 @@ static void mic_mute(struct glide *g) {
     } else {
         (void)snprintf(summary, sizeof(summary), "Microphone unmuted (%d%%)", percent);
     }
-    notify(g, icon, summary, percent);
+    notify(g, icon, summary);
     g->shown = -1;
 }
 
@@ -534,7 +535,7 @@ static void on_tick(pa_mainloop_api *api, pa_time_event *event, const struct tim
         return;
     }
     if (t >= g->pressed + DELAY) {
-        move_to(g, g->level + ((double)g->direction * SPEED * fmax(0.0, t - g->then)), false);
+        move_to(g, g->level + ((double)g->direction * g->speed * fmax(0.0, t - g->then)), false);
         g->then = t;
     }
     tick_at(g, t + FRAME);
@@ -646,7 +647,15 @@ static int start(const struct paths *paths, char key) {
         (void)close(null);
     }
 
-    struct glide g = {.listener = listener, .shown = -1, .icons = getenv("VOLUME_GLIDE_ICONS")};
+    struct glide g = {.listener = listener, .shown = -1, .icons = getenv("VOLUME_GLIDE_ICONS"), .speed = 100.0 / SWEEP};
+    const char *sweep = getenv("VOLUME_GLIDE_SWEEP");
+    if (sweep != NULL) {
+        char *end = NULL;
+        double seconds = strtod(sweep, &end);
+        if (end != sweep && *end == '\0' && seconds >= 0.1 && seconds <= 5.0) {
+            g.speed = 100.0 / seconds;
+        }
+    }
     if (g.icons != NULL && g.icons[0] != '/') {
         g.icons = NULL;
     }

@@ -1,6 +1,6 @@
 pkgbase = volume-glide
 	pkgdesc = Volume keys like a Mac's: a held key glides until it is let go, in one process, with a notification
-	pkgver = 0.1.3
+	pkgver = 0.1.4
 	pkgrel = 1
 	url = https://github.com/nikarh/arch-repo
 	arch = x86_64
@@ -12,7 +12,7 @@ pkgbase = volume-glide
 	depends = systemd-libs
 	source = volume-glide.c
 	source = Makefile
-	sha256sums = 6e95a368adec4de815a26311b073c517bc97ee4cc2c68db49721ee5bd36f990d
+	sha256sums = f4aa0bc5daa549707a2fbcd64d937cedba85b579afbf4cc49ae15c74d062548f
 	sha256sums = 43811aca02dcc7d0b7f7e23f0bbdf802e4cc8efcee8adf7fc10ce8bea1860f73
 
 pkgname = volume-glide
