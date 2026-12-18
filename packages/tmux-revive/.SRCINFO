@@ -1,0 +1,17 @@
+pkgbase = tmux-revive
+	pkgdesc = Saves tmux sessions and brings them back, with each coding agent's conversation; replaces tmux-resurrect and tmux-continuum
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/nikarh/tmux-revive
+	arch = x86_64
+	arch = aarch64
+	license = MIT OR Apache-2.0
+	depends = glibc
+	depends = tmux
+	optdepends = systemd: the save at shutdown, through logind
+	source_x86_64 = tmux-revive-0.1.0-x86_64.tar.gz::https://github.com/nikarh/tmux-revive/releases/download/v0.1.0/tmux-revive-x86_64-linux-gnu.tar.gz
+	sha256sums_x86_64 = 2761b0c13cefc56da05db55a6cf6e5520f70b71cfb6cd71e1195bde12ce2bf66
+	source_aarch64 = tmux-revive-0.1.0-aarch64.tar.gz::https://github.com/nikarh/tmux-revive/releases/download/v0.1.0/tmux-revive-aarch64-linux-gnu.tar.gz
+	sha256sums_aarch64 = 48885c813353c1000fe06d172e5976d780d8c6bb551031ae3253a70ec40491c7
+
+pkgname = tmux-revive

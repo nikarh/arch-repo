@@ -1,0 +1,29 @@
+# Maintainer: Nikolay Arhipov <n at arhipov dot net>
+pkgname=tmux-revive
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Saves tmux sessions and brings them back, with each coding agent's conversation; replaces tmux-resurrect and tmux-continuum"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nikarh/tmux-revive"
+license=('MIT OR Apache-2.0')
+depends=('glibc' 'tmux')
+optdepends=('systemd: the save at shutdown, through logind')
+
+_source() {
+	echo "tmux-revive-${pkgver}-$1.tar.gz::https://github.com/nikarh/tmux-revive/releases/download/v${pkgver}/tmux-revive-$1-linux-gnu.tar.gz"
+}
+
+source_x86_64=("$(_source x86_64)")
+source_aarch64=("$(_source aarch64)")
+
+sha256sums_x86_64=('2761b0c13cefc56da05db55a6cf6e5520f70b71cfb6cd71e1195bde12ce2bf66')
+sha256sums_aarch64=('48885c813353c1000fe06d172e5976d780d8c6bb551031ae3253a70ec40491c7')
+
+package() {
+	install -Dm755 "${srcdir}/tmux-revive" "${pkgdir}/usr/bin/tmux-revive"
+	install -Dm644 "${srcdir}/shell-hook.sh" "${pkgdir}/usr/share/tmux-revive/shell-hook.sh"
+	install -Dm644 "${srcdir}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+	install -Dm644 "${srcdir}/LICENSE-MIT" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-MIT"
+	install -Dm644 "${srcdir}/LICENSE-APACHE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-APACHE"
+	install -Dm644 "${srcdir}/NOTICE" "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+}

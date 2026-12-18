@@ -59,6 +59,7 @@ sunshine = {}
 sway-nikarh-git = { prune = true }
 sway-nvidia-session = {}
 systemd-boot-pacman-hook = { arch = ["x86_64", "aarch64"] }
+tmux-revive = {}
 ttf-nanum = {}
 voxtype = {}
 volume-glide = {}
