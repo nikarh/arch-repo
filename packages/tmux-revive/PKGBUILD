@@ -1,23 +1,23 @@
 # Maintainer: Nikolay Arhipov <n at arhipov dot net>
 pkgname=tmux-revive
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Saves tmux sessions and brings them back, with each coding agent's conversation; replaces tmux-resurrect and tmux-continuum"
 arch=('x86_64' 'aarch64')
 url="https://github.com/nikarh/tmux-revive"
 license=('MIT OR Apache-2.0')
-depends=('glibc' 'tmux')
+depends=('glibc' 'sqlite' 'tmux')
 optdepends=('systemd: the save at shutdown, through logind')
 
 _source() {
-	echo "tmux-revive-${pkgver}-$1.tar.gz::https://github.com/nikarh/tmux-revive/releases/download/v${pkgver}/tmux-revive-$1-linux-gnu.tar.gz"
+	echo "tmux-revive-${pkgver}-$1.tar.gz::https://github.com/nikarh/tmux-revive/releases/download/v${pkgver}/tmux-revive-$1-linux-gnu-system-sqlite.tar.gz"
 }
 
 source_x86_64=("$(_source x86_64)")
 source_aarch64=("$(_source aarch64)")
 
-sha256sums_x86_64=('2761b0c13cefc56da05db55a6cf6e5520f70b71cfb6cd71e1195bde12ce2bf66')
-sha256sums_aarch64=('48885c813353c1000fe06d172e5976d780d8c6bb551031ae3253a70ec40491c7')
+sha256sums_x86_64=('d4a0eb626de5af861fd3a8f4340025c592a7558d3edfec89ee6b45f39d5a0247')
+sha256sums_aarch64=('7c580211f02e7ac2f46b11de93cb46143efa2fd8caad6d68848c52f7f529c6ad')
 
 package() {
 	install -Dm755 "${srcdir}/tmux-revive" "${pkgdir}/usr/bin/tmux-revive"
