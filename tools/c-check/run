@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Strict checks of the C of my own packages, on CI (ci.yml) and by hand:
+#
+#   tools/c-check/run packages/backlight-glide [...]
+#
+# For each *.c of a package: the compilers with every warning that applies, as errors (gcc, then clang -Weverything),
+# gcc's static analyzer, clang-tidy (clang-tidy.yaml), cppcheck and scan-build at their strictest, also as errors.
+# Then a build with the sanitizers (ASan, UBSan, LSan) into target/<name>-sanitized, and the package's test.sh if it
+# has one, with that build: it gets the paths and flags below in the environment, to build variants of its own.
+#
+# A package names the pkg-config modules it builds with in c-check.libs (one line, space separated). The sources
+# don't define _GNU_SOURCE: it is a flag here and in their Makefiles.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+export WARNINGS="-D_GNU_SOURCE -std=c17 -Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion -Wshadow
+    -Wformat=2 -Wformat-overflow=2 -Wformat-truncation=2 -Wcast-qual -Wcast-align=strict -Wstrict-prototypes
+    -Wmissing-prototypes -Wmissing-declarations -Wnull-dereference -Wdouble-promotion -Wvla -Wwrite-strings -Wundef
+    -Wpointer-arith -Wredundant-decls -Wswitch-enum -Wjump-misses-init -Wlogical-op -Wduplicated-cond
+    -Wduplicated-branches -Wfloat-equal -Wstack-protector -Walloca -Wimplicit-fallthrough=5 -Wstrict-overflow=2"
+export SANITIZERS="-D_GNU_SOURCE -std=c17 -g -O1 -fno-omit-frame-pointer
+    -fsanitize=address,undefined,leak,float-divide-by-zero,integer -fno-sanitize-recover=all"
+
+FAILED=()
+
+# step "what" command...: runs a check, and goes on to the next when it fails
+step() {
+    local what=$1
+    shift
+    printf '\e[1m%s\e[0m\n' "$what"
+    if ! "$@"; then
+        FAILED+=("$what")
+    fi
+}
+
+check() {
+    local dir=${1%/}
+    local name libs
+    name=$(basename "$dir")
+    libs=$(cat "$dir/c-check.libs" 2>/dev/null || true)
+    # shellcheck disable=SC2086
+    # The libraries' headers as the system's: their own warnings are theirs, not the package's
+    PKG_CFLAGS=$([ -z "$libs" ] || pkg-config --cflags $libs | sed 's/-I/-isystem /g')
+    # shellcheck disable=SC2086
+    PKG_LIBS="$([ -z "$libs" ] || pkg-config --libs $libs) -lm"
+    export PKG_CFLAGS PKG_LIBS
+    TARGET="$(realpath "$dir")/target"
+    export TARGET
+    mkdir -p "$TARGET"
+
+    local sources=("$dir"/*.c)
+    # shellcheck disable=SC2086
+    for src in "${sources[@]}"; do
+        step "$src: gcc, every warning and -fanalyzer" \
+            gcc $WARNINGS -O2 -fanalyzer -Wanalyzer-too-complex $PKG_CFLAGS -fsyntax-only "$src"
+
+        step "$src: clang -Weverything" \
+            clang -D_GNU_SOURCE -std=c17 -Weverything -Werror -Wno-declaration-after-statement -Wno-padded \
+            -Wno-unsafe-buffer-usage -Wno-pre-c11-compat -Wno-c++98-compat $PKG_CFLAGS -fsyntax-only "$src"
+
+        step "$src: clang-tidy" \
+            clang-tidy --quiet --config-file="$HERE/clang-tidy.yaml" "$src" -- -D_GNU_SOURCE -std=c17 $PKG_CFLAGS
+
+        step "$src: cppcheck" \
+            cppcheck --quiet --enable=all --inconclusive --check-level=exhaustive --error-exitcode=1 --std=c11 \
+            -D_GNU_SOURCE --suppress=missingIncludeSystem --suppress=checkersReport --inline-suppr "$src"
+
+        step "$src: scan-build" \
+            scan-build --status-bugs -o "$TARGET/scan-build" \
+            -enable-checker alpha.security,alpha.unix,alpha.core,optin.portability \
+            clang -D_GNU_SOURCE -std=c17 $PKG_CFLAGS -c -o /dev/null "$src"
+    done
+
+    # shellcheck disable=SC2086
+    step "$name: sanitizers" \
+        clang $SANITIZERS $PKG_CFLAGS -o "$TARGET/$name-sanitized" "${sources[@]}" $PKG_LIBS
+
+    if [[ -x $dir/test.sh ]]; then
+        step "$name: test.sh" "$dir/test.sh"
+    fi
+}
+
+for dir in "$@"; do
+    check "$dir"
+done
+
+if (( ${#FAILED[@]} > 0 )); then
+    printf '\e[1;31mFailed:\e[0m\n'
+    printf '  %s\n' "${FAILED[@]}"
+    exit 1
+fi

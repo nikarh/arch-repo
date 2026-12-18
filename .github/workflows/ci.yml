@@ -13,3 +13,26 @@ jobs:
   validate:
     name: Validate
     uses: nikarh/gh-pacman-repo/.github/workflows/validate.yml@v1
+
+  c-check:
+    name: C checks
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      # The analyzers, and the libraries the packages build with (their c-check.libs)
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed clang cppcheck pkgconf systemd-libs dbus pipewire libx11 libxi
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Every package with C of its own: strict warnings and static analysis as errors, the sanitizers, its test.sh
+      - name: Check
+        run: |
+          dirs=()
+          for dir in packages/*/; do
+            if [ -f "$dir/c-check.libs" ]; then dirs+=("$dir"); fi
+          done
+          tools/c-check/run "${dirs[@]}"
