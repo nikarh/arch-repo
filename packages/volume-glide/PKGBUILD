@@ -1,0 +1,21 @@
+# Maintainer: Nikolay Arhipovs <n@arhipov.net>
+pkgname=volume-glide
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Volume keys like a Mac's: a held key glides until it is let go, in one process, with a notification"
+arch=('x86_64')
+url="https://github.com/nikarh/arch-repo"
+license=('MIT')
+depends=('libpulse' 'systemd-libs')
+makedepends=('gcc' 'make' 'pkgconf')
+source=('volume-glide.c' 'Makefile')
+sha256sums=('26166a14287d1daa387559e65ca2e6e2aca5c67f0e96a7b96a1aa68175f1802b'
+            '43811aca02dcc7d0b7f7e23f0bbdf802e4cc8efcee8adf7fc10ce8bea1860f73')
+
+build() {
+  make
+}
+
+package() {
+  install -Dm755 "$srcdir/target/volume-glide" -t "$pkgdir/usr/bin/"
+}

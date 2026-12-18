@@ -61,6 +61,7 @@ sway-nvidia-session = {}
 systemd-boot-pacman-hook = { arch = ["x86_64", "aarch64"] }
 ttf-nanum = {}
 voxtype = {}
+volume-glide = {}
 waybar = { prune = true, heavy = true }  # ~4 min cold
 wayfreeze = {}
 xorg-on-input-hierarchy-change = {}
