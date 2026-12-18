@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipov <n at arhipov dot net>
 pkgname=tmux-revive
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Saves tmux sessions and brings them back, with each coding agent's conversation; replaces tmux-resurrect and tmux-continuum"
 arch=('x86_64' 'aarch64')
@@ -16,8 +16,8 @@ _source() {
 source_x86_64=("$(_source x86_64)")
 source_aarch64=("$(_source aarch64)")
 
-sha256sums_x86_64=('d4a0eb626de5af861fd3a8f4340025c592a7558d3edfec89ee6b45f39d5a0247')
-sha256sums_aarch64=('7c580211f02e7ac2f46b11de93cb46143efa2fd8caad6d68848c52f7f529c6ad')
+sha256sums_x86_64=('7723f7706246a467e1a5f422b8febb94b3b7df64321232ccdb16a905a5b1a201')
+sha256sums_aarch64=('2c5981079f308350cbcd8b8c0e9659ac6f1d43b416e1ef0628bf8b9a82ea3fce')
 
 package() {
 	install -Dm755 "${srcdir}/tmux-revive" "${pkgdir}/usr/bin/tmux-revive"
