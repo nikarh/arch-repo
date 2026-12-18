@@ -1,0 +1,29 @@
+# As strict as clang-tidy goes for C. Left out: checks for C++ or for other projects' styles, and these:
+#   magic numbers, identifier length, cognitive complexity, swappable parameters: style, not safety
+#   misc-include-cleaner: its map of glibc is wrong (wants PATH_MAX from <linux/limits.h>, not <limits.h>)
+#   concurrency-mt-unsafe: one thread; it flags strerror and the like, which are only unsafe across threads
+#   DeprecatedOrUnsafeBufferHandling: wants C11 Annex K (snprintf_s), which glibc doesn't have; every snprintf
+#     here is bounded by sizeof and its result checked for truncation
+Checks: >
+  *,
+  -altera-*,
+  -fuchsia-*,
+  -google-*,
+  -llvm-*,
+  -llvmlibc-*,
+  -android-*,
+  -zircon-*,
+  -hicpp-*,
+  -modernize-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -readability-function-cognitive-complexity,
+  -bugprone-easily-swappable-parameters,
+  -concurrency-mt-unsafe,
+  -misc-include-cleaner,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+WarningsAsErrors: '*'
+CheckOptions:
+  - key: readability-function-size.LineThreshold
+    value: 80

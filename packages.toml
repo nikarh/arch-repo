@@ -9,6 +9,7 @@ name = "nikarh"
 arch = ["x86_64"]
 
 [packages]
+backlight-glide = {}
 beszel-agent = { arch = ["x86_64", "aarch64"] }
 brie = {}
 broadcom-bt-firmware = {}
