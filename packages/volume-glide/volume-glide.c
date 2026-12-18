@@ -188,6 +188,11 @@ static void volume_icon(const struct glide *g, int percent, bool muted, char *ou
         name = "volume-silent";
     } else if (percent < 10) {
         name = "volume-0";
+    } else if (percent > 100) {
+        // Above 100% from amber to red, as Waybar's icon: by tens, the last one above 140%
+        int step = ((percent - 101) / 10) + 1;
+        (void)snprintf(lit, sizeof(lit), "volume-boost-%d", step > 5 ? 5 : step);
+        name = lit;
     } else {
         // A wave for each third, as Waybar's icon
         int third = percent * 3 / 100;

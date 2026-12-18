@@ -23,7 +23,8 @@ bindsym XF86AudioMicMute exec $volume mic-mute
   unmute.
 - The notification has the id 1, and the icon theme's `audio-volume-*` and `audio-input-microphone-*`, or with
   `VOLUME_GLIDE_ICONS` a folder of `volume-muted.svg`, `volume-silent.svg` (0%), `volume-0.svg` (below 10%) and
-  `volume-1.svg` to `volume-3.svg` (by thirds).
+  `volume-1.svg` to `volume-3.svg` (by thirds), and above 100% (set elsewhere) `volume-boost-1.svg` to
+  `volume-boost-5.svg` (by tens, the last one above 140%).
 
 ## Checks
 

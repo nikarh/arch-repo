@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipovs <n@arhipov.net>
 pkgname=volume-glide
-pkgver=0.1.2
+pkgver=0.1.3
 pkgrel=1
 pkgdesc="Volume keys like a Mac's: a held key glides until it is let go, in one process, with a notification"
 arch=('x86_64')
