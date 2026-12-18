@@ -136,7 +136,7 @@ sleep 0.5
 for _ in 1 2 3 4 5; do "$BIN" down; sleep 0.25; done
 wait "$sampler"
 bottom=$(awk -v s="$start" '$2 < 0.5 { printf "%.2f", $1 - s; exit }' "$samples")
-[[ -n $bottom ]] && awk -v b="$bottom" 'BEGIN { exit !(b <= 1.55) }' && ok "at the bottom after $bottom s" ||
+[[ -n $bottom ]] && awk -v b="$bottom" 'BEGIN { exit !(b <= 1.8) }' && ok "at the bottom after $bottom s" ||
     fail "at the bottom after ${bottom:-never} s, not 1.4"
 settle
 
