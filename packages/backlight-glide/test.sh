@@ -111,10 +111,19 @@ awk -v s="$start" -v r="$release" '
       if (t - moved > 0.1) { still = t; exit } last = $2; n++ }
     END { if (up) { print "went up"; exit 1 } if (still) { printf "stood still at %.2f s\n", still; exit 1 } }
 ' "$samples" && ok "moves steadily while held" || fail "held key: $(awk -v s="$start" -v r="$release" '{ t = $1 - s } $1 <= r && NR % 5 == 1 { printf "%.2f:%s ", t, $2 }' "$samples")"
-# A tap, then 2 repeats of 250 ms, at 1000 levels a second and then 1250
-near "$(level)" "$(awk 'BEGIN { print 1000 - 62.5 - 0.25 * 1000 - 0.25 * 1250 }')" 40 &&
+# A tap, the first repeat as a tap's step, the second at 1200 levels a second for 250 ms
+near "$(level)" "$(awk 'BEGIN { print 1000 - 62.5 - 62.5 - 0.25 * 1200 }')" 40 &&
     ok "held: level $(level)" || fail "held: level $(level)"
 settle
+
+echo "== quick taps, at any pace, are a step each"
+for gap in 0.12 0.25 0.5; do
+    set_raw "$TOP"
+    for _ in 1 2 3 4 5; do "$BIN" down; sleep "$gap"; done
+    sleep 0.6
+    near "$(level)" 687.5 2 && ok "5 taps $gap s apart: level $(level)" || fail "5 taps $gap s apart: level $(level), not 687.5"
+    settle
+done
 
 echo "== held from the top to the bottom"
 set_raw "$TOP"
@@ -127,8 +136,8 @@ sleep 0.5
 for _ in 1 2 3 4 5; do "$BIN" down; sleep 0.25; done
 wait "$sampler"
 bottom=$(awk -v s="$start" '$2 < 0.5 { printf "%.2f", $1 - s; exit }' "$samples")
-[[ -n $bottom ]] && awk -v b="$bottom" 'BEGIN { exit !(b <= 1.4) }' && ok "at the bottom after $bottom s" ||
-    fail "at the bottom after ${bottom:-never} s, not 1.25"
+[[ -n $bottom ]] && awk -v b="$bottom" 'BEGIN { exit !(b <= 1.55) }' && ok "at the bottom after $bottom s" ||
+    fail "at the bottom after ${bottom:-never} s, not 1.4"
 settle
 
 echo "== a reading that isn't a number is skipped"

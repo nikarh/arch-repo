@@ -1,7 +1,7 @@
 # backlight-glide
 
 The brightness keys of a laptop, like a Mac's: the screen glides to the new brightness instead of jumping, and a
-notification's number and bar follow it.
+notification's number follows it.
 
 ```
 bindsym XF86MonBrightnessUp exec backlight-glide up
@@ -9,9 +9,11 @@ bindsym XF86MonBrightnessDown exec backlight-glide down
 ```
 
 - Levels are even to the eye (the cube root of the backlight's value); the lowest is the dimmest still lit, never off.
-- A tap is one of 16 steps, as on a Mac, leaving fast and slowing down. A held key speeds up as it is held (1000 levels a
-  second at first, 1000 more each second after), so a short hold stays near and a long one goes from one end to the
-  other in 1.25 s.
+- A tap is one of 16 steps, as on a Mac, leaving fast and slowing down. Taps at any pace are a step each. A held key speeds up
+  as it is held, so a short hold stays near and a long one goes from one end to the other in about 1.4 s.
+- A press counts as the key held only in the firmware's rhythm (below): the first repeat 420-620 ms after the press,
+  the next ones 190-320 ms apart. The first repeat still moves only a tap's step, as it could be a second tap; from
+  the second one it speeds up, from 1200 levels (of 1000) a second, 1500 more each second after.
 - Laptops' firmware repeats a held brightness key itself, 500 ms after the press, then every 250 ms, and sends each
   press with its release at once: nothing says that the key is still held, or when it is let go. So each press glides
   until the next repeat would come (a tap is still moving then), and the screen doesn't stop while the key is held.

@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipovs <n@arhipov.net>
 pkgname=backlight-glide
-pkgver=0.3.0
+pkgver=0.3.1
 pkgrel=1
 pkgdesc="Brightness keys like a Mac's: the backlight glides, through logind, with a notification"
 arch=('x86_64')
@@ -9,7 +9,7 @@ license=('MIT')
 depends=('systemd-libs')
 makedepends=('gcc' 'make' 'pkgconf')
 source=('backlight-glide.c' 'Makefile')
-sha256sums=('05025f52206396059e8bbd5eecde805fd2d53952a6b8142e6e69496aace06768'
+sha256sums=('ee7d068d75c1f342cd866a8b467503386b0436a32a1f3225bc7c6745d8c215f1'
             'debe5387c128841c84dcada723668d51ede098eaa825aeac77073b9d8ff210fd')
 
 build() {

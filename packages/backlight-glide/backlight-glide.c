@@ -16,7 +16,8 @@
 // the firmware sends each press with its release at once: nothing says that a key is still held, or when it is let
 // go. The first repeat comes 500 ms after the press, then one every 250 ms. So each press glides to its target in
 // exactly the time until the next repeat would come: a tap over 500 ms, leaving fast and slowing down (still moving
-// when the first repeat would come), a repeat over 250 ms at a speed that grows as the key is held, from one end to the other 1.25 s after the press. The screen
+// when the first repeat would come), a repeat over 250 ms at a speed that grows as the key is held, from one end to the other about 1.4 s after the press. A press is a
+// repeat only in the firmware's rhythm, so quick taps are a step each. The screen
 // starts moving at once and doesn't stop while the key is held; after letting go it goes on to the last target, at
 // most 250 ms of the glide.
 //
@@ -44,15 +45,21 @@
 
 #define LEVELS 1000.0
 #define TAP (LEVELS / 16.0)
-// While held it speeds up: 1000 levels a second at the first repeat, 1000 more each second after, so a short hold
-// stays near and a long one reaches the other end 1.25 s after the press
-#define SPEED LEVELS
-#define ACCELERATION LEVELS
+// Held, it speeds up: 1200 levels a second once the firmware's rhythm shows the key is held, 1500 more each second
+// after, from one end to the other about 1.4 s after the press
+#define SPEED (LEVELS * 1.2)
+#define ACCELERATION (LEVELS * 1.5)
 #define SPEED_MAX (LEVELS * 2.5)
 #define TAP_LEFT 0.3        // how fast a tap still moves when the first repeat would come, of its average speed
 #define DELAY 0.5           // when the firmware repeats a held key the first time, in s
 #define REPEAT 0.25         // and then how often
-#define REPEATING 0.6       // a press this soon after the last one is a repeat (or quick taps)
+// The firmware's repeats come in a rhythm a person's taps don't: the first exactly DELAY after the press, the next
+// ones exactly REPEAT apart. A press counts as one only within these windows (process start-up jitter included);
+// any other press is a tap, however soon it comes
+#define FIRST_MIN 0.42
+#define FIRST_MAX 0.62
+#define NEXT_MIN 0.19
+#define NEXT_MAX 0.32
 #define FRAME (1.0 / 60.0)  // s
 #ifndef IDLE
 #define IDLE 30.0  // s without presses before the glide exits (tests build it shorter)
@@ -79,6 +86,8 @@ struct glide {
     long raw;  // the value last set or read
     double level, last_press;
     double held_since;  // the press that began the hold
+    int repeats;        // the firmware's repeats of it so far
+    char last_key;
     // A glide: from level `from` at `start` to `target` at `deadline`, eased out after a tap, steady while held
     double from, start, target, deadline;
     bool steady;  // a repeat: moves steadily; a tap is eased out
@@ -305,8 +314,7 @@ static void show(struct glide *g, bool again) {
     sd_bus_error error = SD_BUS_ERROR_NULL;
     int r = sd_bus_call_method(b, "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                                "org.freedesktop.Notifications", "Notify", &error, NULL, "susssasa{sv}i",
-                               "backlight-glide", (uint32_t)NOTIFY_ID, icon, summary, "", 0, 1, "value", "i",
-                               (int32_t)percent, (int32_t)1000);
+                               "backlight-glide", (uint32_t)NOTIFY_ID, icon, summary, "", 0, 0, (int32_t)1000);
     if (r < 0) {
         bus_failed(&g->session, "can't show the notification", r, &error);
     } else {
@@ -319,10 +327,17 @@ static void show(struct glide *g, bool again) {
 static void press(struct glide *g, char key, double t) {
     double since = t - g->last_press;
     g->last_press = t;
-    bool repeat = since < REPEATING;
-    if (!repeat) {
+    bool same = key == g->last_key;
+    g->last_key = key;
+    if (same && g->repeats == 0 && since >= FIRST_MIN && since <= FIRST_MAX) {
+        g->repeats = 1;
+    } else if (same && g->repeats > 0 && since >= NEXT_MIN && since <= NEXT_MAX) {
+        g->repeats++;
+    } else {
+        g->repeats = 0;
         g->held_since = t;
     }
+    bool repeat = g->repeats > 0;
     if (!g->moving) {
         // Someone else may have set it since. A reading that fails, or isn't a number, is skipped: the glide goes on
         // from the last level it knows, and with none yet the press does nothing. One out of range is clamped
@@ -336,8 +351,10 @@ static void press(struct glide *g, char key, double t) {
             return;
         }
     }
-    double speed = fmin(SPEED_MAX, SPEED + (ACCELERATION * fmax(0.0, t - g->held_since - DELAY)));
-    double step = repeat ? speed * fmin(since, REPEAT) : TAP;
+    // The first repeat could still be a second tap half a second later, so it moves a tap's step (steadily, so a
+    // held key doesn't slow down); from the second the key is surely held, and it speeds up
+    double speed = fmin(SPEED_MAX, SPEED + (ACCELERATION * fmax(0.0, t - g->held_since - DELAY - REPEAT)));
+    double step = g->repeats > 1 ? speed * REPEAT : TAP;
     g->target = fmin(LEVELS, fmax(0.0, g->target + (key == PRESS_UP ? step : -step)));
     g->from = g->level;
     g->start = t;
