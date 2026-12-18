@@ -88,6 +88,7 @@ struct glide {
     pa_time_event *ticking;  // frames while a key is held, and the idle timeout otherwise
     struct device sink, source;
     double level;     // percent, while a key is held
+    double ceiling;   // the most it goes to: 100%, or more when it was already more (set elsewhere)
     int direction;    // of the held key: 1 up, -1 down, 0 none
     double pressed;   // when it was pressed
     double then;      // the last frame
@@ -215,14 +216,19 @@ static void show_volume(struct glide *g, int percent, bool again) {
 
 #ifdef TESTING
 // Tests build this with -DTESTING: the sink and the source are a file, VOLUME_GLIDE_STATE, and nothing is notified
+// Written whole and renamed over it, so that a reader never sees it half written
 static void save_state(struct glide *g) {
-    FILE *file = fopen(g->state, "we");
+    char next[PATH_MAX + 8];
+    int len = snprintf(next, sizeof(next), "%s.new", g->state);
+    FILE *file = len > 0 && (size_t)len < sizeof(next) ? fopen(next, "we") : NULL;
     if (file == NULL) {
         return;
     }
-    (void)fprintf(file, "%d %d %d %d\n", percent_of(&g->sink.volume), g->sink.muted ? 1 : 0,
-                  percent_of(&g->source.volume), g->source.muted ? 1 : 0);
-    (void)fclose(file);
+    bool written = fprintf(file, "%d %d %d %d\n", percent_of(&g->sink.volume), g->sink.muted ? 1 : 0,
+                           percent_of(&g->source.volume), g->source.muted ? 1 : 0) > 0;
+    if (fclose(file) == 0 && written) {
+        (void)rename(next, g->state);
+    }
 }
 
 static bool start_sound(struct glide *g) {
@@ -398,7 +404,7 @@ static void tick_at(struct glide *g, double t);
 
 // again: show it even if the number didn't change (a press at the end)
 static void move_to(struct glide *g, double percent, bool again) {
-    g->level = fmin(100.0, fmax(0.0, percent));
+    g->level = fmin(g->ceiling, fmax(0.0, percent));
     set_volume(g, g->level);
     show_volume(g, (int)lround(g->level), again);
 }
@@ -416,6 +422,8 @@ static void press(struct glide *g, int direction, double t) {
     g->pressed = t;
     g->then = t + DELAY;
     int percent = percent_of(&g->sink.volume);
+    // Up from more than 100% (set elsewhere) stays where it is, rather than coming down to 100%
+    g->ceiling = fmax(100.0, (double)percent);
     move_to(g, (double)percent + ((double)direction * TAP), true);
     tick_at(g, t + DELAY);
 }

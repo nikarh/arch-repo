@@ -116,6 +116,23 @@ near "$(level)" "$(awk 'BEGIN { print 1000 - 62.5 - 4 * 0.25 * 1000 / 1.5 }')" 3
     ok "held: level $(level)" || fail "held: level $(level)"
 settle
 
+echo "== a reading that isn't a number is skipped"
+settle
+echo "garbage" > "$ROOT/sys/panel/brightness"
+"$BIN" up && ok "a press with no reading yet does nothing, and fails nothing" || fail "a press with no reading failed"
+sleep 0.7
+[[ $(cat "$ROOT/sys/panel/brightness") == garbage ]] && ok "nothing set from no reading" || fail "set from no reading: $(raw)"
+set_raw 20000
+"$BIN" up
+sleep 0.7
+near "$(level)" "$(awk 'BEGIN { print 1000 * (19999 / 38786) ^ (1 / 3) + 62.5 }')" 1 && ok "the next press goes on from a good reading" ||
+    fail "after a good reading: level $(level)"
+echo "-5" > "$ROOT/sys/panel/brightness"
+"$BIN" up
+sleep 0.7
+near "$(level)" 62.5 1 && ok "one out of range is clamped: level $(level)" || fail "out of range: level $(level)"
+settle
+
 echo "== the ends"
 set_raw 2
 for _ in 1 2 3; do "$BIN" down; sleep 0.1; done

@@ -117,6 +117,11 @@ state 3 0 40 0
 state 97 0 40 0
 "$BIN" press up; "$BIN" release up
 [[ $(volume) == 100 ]] && ok "top: 100%" || fail "top: $(volume)%"
+state 120 0 40 0
+"$BIN" press up; "$BIN" release up
+[[ $(volume) == 120 ]] && ok "up from 120% (set elsewhere) stays: $(volume)%" || fail "up from 120%: $(volume)%"
+"$BIN" press down; "$BIN" release down
+[[ $(volume) == 114 ]] && ok "down from 120%: $(volume)%" || fail "down from 120%: $(volume)%, not 114"
 settle
 
 echo "== mute and the microphone's"

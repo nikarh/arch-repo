@@ -78,6 +78,7 @@ struct glide {
     double from, start, target, deadline;
     bool steady;  // a repeat: moves steadily; a tap is eased out
     bool moving;
+    bool known;  // a reading of the backlight came; until then a press has nothing to move from
     int shown;  // the percentage last notified, -1 for none
     sd_bus *system;
     sd_bus *session;
@@ -248,10 +249,15 @@ static void drain(sd_bus *b) {
 
 static void set_backlight(struct glide *g, long raw) {
 #ifdef TESTING
-    FILE *file = fopen(g->brightness, "we");
+    // Written whole and renamed over it, so that a reader never sees it half written, as with sysfs
+    char next[PATH_MAX + 8];
+    int len = snprintf(next, sizeof(next), "%s.new", g->brightness);
+    FILE *file = len > 0 && (size_t)len < sizeof(next) ? fopen(next, "we") : NULL;
     if (file != NULL) {
-        (void)fprintf(file, "%ld\n", raw);
-        (void)fclose(file);
+        bool written = fprintf(file, "%ld\n", raw) > 0;
+        if (fclose(file) == 0 && written) {
+            (void)rename(next, g->brightness);
+        }
     }
 #else
     sd_bus *b = bus(&g->system, true);
@@ -310,11 +316,16 @@ static void press(struct glide *g, char key, double t) {
     g->last_press = t;
     bool repeat = since < REPEATING;
     if (!g->moving) {
-        // Someone else may have set it since
+        // Someone else may have set it since. A reading that fails, or isn't a number, is skipped: the glide goes on
+        // from the last level it knows, and with none yet the press does nothing. One out of range is clamped
         long raw = 0;
         if (read_long(g->brightness, &raw)) {
             g->raw = raw;
             g->level = g->target = level_of(g, raw);
+            g->known = true;
+        } else if (!g->known) {
+            (void)fprintf(stderr, "backlight-glide: can't read %s\n", g->brightness);
+            return;
         }
     }
     double step = repeat ? SPEED * fmin(since, REPEAT) : TAP;
