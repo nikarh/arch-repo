@@ -67,6 +67,14 @@ state 50 0 40 0
 [[ $(volume) == 50 ]] && ok "and back: $(volume)%" || fail "back: $(volume)%, not 50"
 settle
 
+echo "== a press repeated while the key is held is the same press"
+"$BIN" press up
+"$BIN" press up
+"$BIN" release up
+[[ $(volume) == 56 ]] && ok "one step: $(volume)%" || fail "repeated press: $(volume)%, not 56"
+state 50 0 40 0
+settle
+
 echo "== a release with no glide running starts none"
 "$BIN" release up
 [[ $(glides) == 0 ]] && ok "none started" || fail "a release started a glide"

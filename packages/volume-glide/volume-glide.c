@@ -180,18 +180,18 @@ static void volume_icon(const struct glide *g, int percent, bool muted, char *ou
         (void)snprintf(out, size, "%s", name);
         return;
     }
+    char lit[16];
     if (muted) {
         name = "volume-muted";
     } else if (percent == 0) {
         name = "volume-silent";
     } else if (percent < 10) {
         name = "volume-0";
-    } else if (percent < 33) {
-        name = "volume-1";
-    } else if (percent < 66) {
-        name = "volume-2";
     } else {
-        name = "volume-3";
+        // A wave for each third, as Waybar's icon
+        int third = percent * 3 / 100;
+        (void)snprintf(lit, sizeof(lit), "volume-%d", (third > 2 ? 2 : third) + 1);
+        name = lit;
     }
     int len = snprintf(out, size, "%s/%s.svg", g->icons, name);
     if (len < 0 || (size_t)len >= size) {
@@ -404,6 +404,10 @@ static void move_to(struct glide *g, double percent, bool again) {
 }
 
 static void press(struct glide *g, int direction, double t) {
+    // A compositor that repeats the press anyway: the key is still held
+    if (g->direction == direction && t - g->pressed < LONGEST_HOLD) {
+        return;
+    }
     // A tap moves a step at once; held, it goes on moving after DELAY
     if (g->direction == 0) {
         refresh(g);
