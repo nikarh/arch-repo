@@ -12,11 +12,13 @@
 // luminance, so a step near the bottom changes the backlight far less than one near the top. 0 is the dimmest that is
 // still lit (a backlight value of 1), never off.
 //
-// A tap is one of 16 steps. A held key is repeated by the laptop's firmware, not by the compositor, and nothing tells
-// it from a tap before then: the first repeat comes 500 ms after the press, then one every 250 ms. So each press
-// glides to its target in exactly the time until the next repeat would come: a tap over 500 ms, a repeat over 250 ms,
-// moving as far as SPEED goes in that time. The screen starts moving at once, doesn't stop while the key is held, and
-// speeds up when the repeats start; after letting go it goes on to the last target, at most 250 ms of the glide.
+// A tap is one of 16 steps, as on a Mac. A held key is repeated by the laptop's firmware, not by the compositor, and
+// the firmware sends each press with its release at once: nothing says that a key is still held, or when it is let
+// go. The first repeat comes 500 ms after the press, then one every 250 ms. So each press glides to its target in
+// exactly the time until the next repeat would come: a tap over 500 ms, leaving fast and slowing down (still moving
+// when the first repeat would come), a repeat over 250 ms at SPEED, from one end to the other in 1.5 s. The screen
+// starts moving at once and doesn't stop while the key is held; after letting go it goes on to the last target, at
+// most 250 ms of the glide.
 //
 // Races between processes: only the holder of the lock listens on the socket, and it removes the socket before it
 // closes it and lets the lock go, so a press either reaches a glide that takes it (and answers) or retries.
@@ -42,7 +44,8 @@
 
 #define LEVELS 1000.0
 #define TAP (LEVELS / 16.0)
-#define SPEED 500.0         // levels a second while held: from one end to the other in 2 s
+#define SPEED (LEVELS / 1.5)  // levels a second while held: from one end to the other in 1.5 s
+#define TAP_LEFT 0.3        // how fast a tap still moves when the first repeat would come, of its average speed
 #define DELAY 0.5           // when the firmware repeats a held key the first time, in s
 #define REPEAT 0.25         // and then how often
 #define REPEATING 0.6       // a press this soon after the last one is a repeat (or quick taps)
@@ -70,8 +73,11 @@ struct glide {
     char brightness[PATH_MAX];
     long top;  // max_brightness, > 1
     long raw;  // the value last set or read
-    double level, target, deadline, last_press;
-    bool moving;  // level is on its way to target, which it reaches at deadline
+    double level, last_press;
+    // A glide: from level `from` at `start` to `target` at `deadline`, eased out after a tap, steady while held
+    double from, start, target, deadline;
+    bool steady;  // a repeat: moves steadily; a tap is eased out
+    bool moving;
     int shown;  // the percentage last notified, -1 for none
     sd_bus *system;
     sd_bus *session;
@@ -130,10 +136,24 @@ static bool read_text(const char *path, char *out, size_t size) {
     return true;
 }
 
+#ifdef TESTING
+// Tests build this with -DTESTING: the backlights are in the folder BACKLIGHT_GLIDE_SYSFS, the brightness is written
+// there directly instead of through logind, and nothing is notified
+static const char *backlights(void) {
+    const char *dir = getenv("BACKLIGHT_GLIDE_SYSFS");
+    return dir != NULL ? dir : "/nonexistent";
+}
+#else
+static const char *backlights(void) {
+    return "/sys/class/backlight";
+}
+#endif
+
 // The laptop's backlight: the one of the panel itself (raw) before the firmware's or a vendor's
 static bool find_backlight(struct glide *g) {
     static const char *const order[] = {"raw", "platform", "firmware"};
-    DIR *dir = opendir("/sys/class/backlight");
+    const char *base = backlights();
+    DIR *dir = opendir(base);
     if (dir == NULL) {
         return false;
     }
@@ -145,7 +165,7 @@ static bool find_backlight(struct glide *g) {
         }
         char path[PATH_MAX];
         char type[32];
-        int len = snprintf(path, sizeof(path), "/sys/class/backlight/%s/type", entry->d_name);
+        int len = snprintf(path, sizeof(path), "%s/%s/type", base, entry->d_name);
         if (len < 0 || (size_t)len >= sizeof(path) || !read_text(path, type, sizeof(type))) {
             continue;
         }
@@ -171,11 +191,11 @@ static bool find_backlight(struct glide *g) {
     }
 
     char path[PATH_MAX];
-    int len = snprintf(path, sizeof(path), "/sys/class/backlight/%s/max_brightness", g->device);
+    int len = snprintf(path, sizeof(path), "%s/%s/max_brightness", base, g->device);
     if (len < 0 || (size_t)len >= sizeof(path) || !read_long(path, &g->top) || g->top < 2) {
         return false;
     }
-    len = snprintf(path, sizeof(path), "/sys/class/backlight/%s/brightness", g->device);
+    len = snprintf(path, sizeof(path), "%s/%s/brightness", base, g->device);
     if (len < 0 || (size_t)len >= sizeof(g->brightness)) {
         return false;
     }
@@ -227,6 +247,13 @@ static void drain(sd_bus *b) {
 }
 
 static void set_backlight(struct glide *g, long raw) {
+#ifdef TESTING
+    FILE *file = fopen(g->brightness, "we");
+    if (file != NULL) {
+        (void)fprintf(file, "%ld\n", raw);
+        (void)fclose(file);
+    }
+#else
     sd_bus *b = bus(&g->system, true);
     if (b == NULL) {
         return;
@@ -241,6 +268,7 @@ static void set_backlight(struct glide *g, long raw) {
         drain(b);
     }
     sd_bus_error_free(&error);
+#endif
 }
 
 static void show(struct glide *g, bool again) {
@@ -249,7 +277,7 @@ static void show(struct glide *g, bool again) {
         return;
     }
     g->shown = percent;
-
+#ifndef TESTING
     sd_bus *b = bus(&g->session, false);
     if (b == NULL) {
         return;
@@ -274,17 +302,13 @@ static void show(struct glide *g, bool again) {
         drain(b);
     }
     sd_bus_error_free(&error);
+#endif
 }
 
 static void press(struct glide *g, char key, double t) {
     double since = t - g->last_press;
     g->last_press = t;
-    double step = TAP;
-    double glide = DELAY;
-    if (since < REPEATING) {
-        step = SPEED * fmin(since, REPEAT);
-        glide = REPEAT;
-    }
+    bool repeat = since < REPEATING;
     if (!g->moving) {
         // Someone else may have set it since
         long raw = 0;
@@ -293,21 +317,35 @@ static void press(struct glide *g, char key, double t) {
             g->level = g->target = level_of(g, raw);
         }
     }
+    double step = repeat ? SPEED * fmin(since, REPEAT) : TAP;
     g->target = fmin(LEVELS, fmax(0.0, g->target + (key == PRESS_UP ? step : -step)));
-    g->deadline = t + glide;
+    g->from = g->level;
+    g->start = t;
+    g->deadline = t + (repeat ? REPEAT : DELAY);
+    g->steady = repeat;
     g->moving = fabs(g->target - g->level) > 1e-6;
     if (!g->moving) {
         show(g, true);  // already at the end
     }
 }
 
-static void frame(struct glide *g, double t, double dt) {
-    double left = g->deadline - t;
-    if (left <= 0.0) {
+// How far a glide has come at u (0 to 1) of its time. A tap leaves fast, like a Mac's, and slows down, but is still
+// moving when the first repeat would come (TAP_LEFT), so that a held key speeds up from there instead of starting
+// again. While held, the screen moves steadily.
+static double progress(bool steady, double u) {
+    if (steady) {
+        return u;
+    }
+    return (TAP_LEFT * u) + ((1.0 - TAP_LEFT) * (1.0 - ((1.0 - u) * (1.0 - u))));
+}
+
+static void frame(struct glide *g, double t) {
+    double u = (t - g->start) / (g->deadline - g->start);
+    if (u >= 1.0) {
         g->level = g->target;
         g->moving = false;
     } else {
-        g->level += (g->target - g->level) * fmin(1.0, dt / (left + dt));
+        g->level = g->from + ((g->target - g->from) * progress(g->steady, fmax(0.0, u)));
     }
     long raw = raw_of(g, g->level);
     if (raw != g->raw) {
@@ -368,7 +406,7 @@ static int run(struct glide *g, const struct paths *paths, int listener, char ke
         }
         double t = now();
         if (g->moving && t - then >= FRAME * 0.9) {
-            frame(g, t, t - then);
+            frame(g, t);
             then = t;
         }
     }
