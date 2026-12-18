@@ -21,7 +21,7 @@ jobs:
     steps:
       # The analyzers, and the libraries the packages build with (their c-check.libs)
       - name: Install tools
-        run: pacman -Syu --noconfirm --needed clang cppcheck pkgconf systemd-libs dbus pipewire libx11 libxi
+        run: pacman -Syu --noconfirm --needed clang cppcheck pkgconf systemd-libs dbus pipewire libpulse libx11 libxi
 
       - name: Checkout
         uses: actions/checkout@v7.0.1
