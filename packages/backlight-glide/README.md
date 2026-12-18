@@ -9,7 +9,8 @@ bindsym XF86MonBrightnessDown exec backlight-glide down
 ```
 
 - Levels are even to the eye (the cube root of the backlight's value); the lowest is the dimmest still lit, never off.
-- A tap is one of 16 steps, as on a Mac, leaving fast and slowing down. Taps at any pace are a step each. A held key speeds up
+- A tap is one of 16 steps, as on a Mac, leaving fast and slowing down. Quick taps in a row (each within 0.4 s) go further: each takes half a step more than the one
+  before, up to 3 steps; slower taps are a step each. A held key speeds up
   as it is held, so a short hold stays near and a long one goes from one end to the other in about 1.4 s.
 - A press counts as the key held only in the firmware's rhythm (below): the first repeat 420-620 ms after the press,
   the next ones 190-320 ms apart. The first repeat still moves only a tap's step, as it could be a second tap; from

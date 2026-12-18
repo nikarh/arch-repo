@@ -56,6 +56,11 @@
 // The firmware's repeats come in a rhythm a person's taps don't: the first exactly DELAY after the press, the next
 // ones exactly REPEAT apart. A press counts as one only within these windows (process start-up jitter included);
 // any other press is a tap, however soon it comes
+// Quick taps in a row (each within QUICK of the last) mean going further: each takes half a step more than the
+// one before, up to QUICK_MAX steps
+#define QUICK 0.4
+#define QUICK_GROWTH 0.5
+#define QUICK_MAX 3.0
 #define FIRST_MIN 0.42
 #define FIRST_MAX 0.62
 #define NEXT_MIN 0.19
@@ -87,6 +92,7 @@ struct glide {
     double level, last_press;
     double held_since;  // the press that began the hold
     int repeats;        // the firmware's repeats of it so far
+    int quick;          // quick taps in a row before this one
     char last_key;
     // A glide: from level `from` at `start` to `target` at `deadline`, eased out after a tap, steady while held
     double from, start, target, deadline;
@@ -334,6 +340,7 @@ static void press(struct glide *g, char key, double t) {
     } else if (same && g->repeats > 0 && since >= NEXT_MIN && since <= NEXT_MAX) {
         g->repeats++;
     } else {
+        g->quick = same && g->repeats == 0 && since < QUICK ? g->quick + 1 : 0;
         g->repeats = 0;
         g->held_since = t;
     }
@@ -354,7 +361,12 @@ static void press(struct glide *g, char key, double t) {
     // The first repeat could still be a second tap half a second later, so it moves a tap's step (steadily, so a
     // held key doesn't slow down); from the second the key is surely held, and it speeds up
     double speed = fmin(SPEED_MAX, SPEED + (ACCELERATION * fmax(0.0, t - g->held_since - DELAY - REPEAT)));
-    double step = g->repeats > 1 ? speed * REPEAT : TAP;
+    double step = TAP * fmin(QUICK_MAX, 1.0 + (QUICK_GROWTH * g->quick));
+    if (g->repeats > 1) {
+        step = speed * REPEAT;
+    } else if (g->repeats == 1) {
+        step = TAP;
+    }
     g->target = fmin(LEVELS, fmax(0.0, g->target + (key == PRESS_UP ? step : -step)));
     g->from = g->level;
     g->start = t;

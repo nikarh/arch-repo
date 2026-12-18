@@ -116,14 +116,21 @@ near "$(level)" "$(awk 'BEGIN { print 1000 - 62.5 - 62.5 - 0.25 * 1200 }')" 40 &
     ok "held: level $(level)" || fail "held: level $(level)"
 settle
 
-echo "== quick taps, at any pace, are a step each"
-for gap in 0.12 0.25 0.5; do
+echo "== quick taps go further each, slower taps are a step each"
+# 5 quick taps: 1, 1.5, 2, 2.5 and 3 steps of 62.5
+for case in "0.12 375" "0.25 375" "0.5 687.5"; do
+    read -r gap want <<< "$case"
     set_raw "$TOP"
     for _ in 1 2 3 4 5; do "$BIN" down; sleep "$gap"; done
     sleep 0.6
-    near "$(level)" 687.5 2 && ok "5 taps $gap s apart: level $(level)" || fail "5 taps $gap s apart: level $(level), not 687.5"
+    near "$(level)" "$want" 2 && ok "5 taps $gap s apart: level $(level)" || fail "5 taps $gap s apart: level $(level), not $want"
     settle
 done
+set_raw "$TOP"
+for key in down down down up; do "$BIN" "$key"; sleep 0.12; done
+sleep 0.6
+near "$(level)" 781.25 2 && ok "turning back starts again at a step: level $(level)" || fail "turning back: level $(level), not 781.25"
+settle
 
 echo "== held from the top to the bottom"
 set_raw "$TOP"

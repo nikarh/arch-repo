@@ -1,6 +1,6 @@
 pkgbase = backlight-glide
 	pkgdesc = Brightness keys like a Mac's: the backlight glides, through logind, with a notification
-	pkgver = 0.3.1
+	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/nikarh/arch-repo
 	arch = x86_64
@@ -11,7 +11,7 @@ pkgbase = backlight-glide
 	depends = systemd-libs
 	source = backlight-glide.c
 	source = Makefile
-	sha256sums = ee7d068d75c1f342cd866a8b467503386b0436a32a1f3225bc7c6745d8c215f1
+	sha256sums = a716a57fa8ad4f242555c8d86a4fa2928f1c9bb3aaf0ba641f5f715f9d745871
 	sha256sums = debe5387c128841c84dcada723668d51ede098eaa825aeac77073b9d8ff210fd
 
 pkgname = backlight-glide
