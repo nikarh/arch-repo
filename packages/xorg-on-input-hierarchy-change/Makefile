@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -s -Wall -O3
+CFLAGS = -s -O3 -D_GNU_SOURCE -std=c17 -Wall -Wextra
 BIN ?= $(PWD)/target
 NAME = xorg-on-input-hierarchy-change
 

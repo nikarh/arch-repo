@@ -1,7 +1,7 @@
 pkgbase = micro-locker
 	pkgdesc = A simple listerner to systemd DBUS events which runs commands
 	pkgver = 0.0.1
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/nikarh/dotfiles-tools/
 	arch = i686
 	arch = x86_64
@@ -10,7 +10,7 @@ pkgbase = micro-locker
 	depends = dbus
 	source = main.c
 	source = Makefile
-	sha256sums = 519759910771cd2e949308519a2df861c3cd05d33cfeafe7d485840a5f16b33b
-	sha256sums = f83033a6fcd360f14074a6ccbc9e162dfa586a32b0d33d3a1c0cefe8a7d9cc38
+	sha256sums = f94d83843d952ef9361cbd5437ab412a3f4743e48183a424bf6ae9006a3af1ae
+	sha256sums = e3593ebe984b4077ac3e94b19fcfa2efc0144ad1aca3c3089179e715b68e6439
 
 pkgname = micro-locker

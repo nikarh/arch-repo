@@ -1,7 +1,7 @@
 # Maintainer: Nikolay Arhipovs <n@arhipov.net>
 pkgname=pw-sinksource-status
 pkgver=0.0.1
-pkgrel=1
+pkgrel=2
 pkgdesc="PipeWire audio status tool for waybar/i3status-rs"
 arch=('x86_64' 'aarch64')
 url="https://github.com/nikarh/dotfiles-tools/"
@@ -9,12 +9,12 @@ license=('MIT')
 depends=('pipewire')
 makedepends=('gcc' 'pkgconf')
 source=('pw-sinksource-status.c')
-sha256sums=('d44506a261785707113f4a64939c0655d5998f1af629c8a17ae94844f46a4ea6')
+sha256sums=('34b66f7fd881684efae43ae49ff7a090cfe243ff78e94cedc2d4299ee426e5aa')
 
 build() {
   local pw_flags
   pw_flags=$(pkg-config --cflags --libs libpipewire-0.3)
-  gcc -s -Wall -O3 -o pw-sinksource-status pw-sinksource-status.c ${pw_flags}
+  gcc -s -O3 -D_GNU_SOURCE -std=c17 -Wall -Wextra -o pw-sinksource-status pw-sinksource-status.c ${pw_flags}
 }
 
 package() {

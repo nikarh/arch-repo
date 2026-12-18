@@ -1,6 +1,6 @@
 CC = gcc
 CXX = g++
-CFLAGS = -s -Wall -O3
+CFLAGS = -s -O3 -D_GNU_SOURCE -std=c17 -Wall -Wextra
 CXXFLAGS = -s -Wall -O3 -std=c++23
 BIN ?= $(PWD)/target
 NAME = pw-sinksource-status

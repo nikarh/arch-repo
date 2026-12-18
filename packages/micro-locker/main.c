@@ -1,5 +1,3 @@
-#define _GNU_SOURCE
-
 #include <dbus/dbus.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -12,20 +10,20 @@
 #define LOGIND_MANAGER_INTERFACE "org.freedesktop.login1.Manager"
 #define LOGIND_SESSION_INTERFACE "org.freedesktop.login1.Session"
 
-char *get_session_id(DBusConnection *conn) {
-  dbus_uint32_t pid = getpid();
+static char *get_session_id(DBusConnection *conn) {
+  dbus_uint32_t pid = (dbus_uint32_t)getpid();
 
   DBusMessage *message = dbus_message_new_method_call(
       LOGIND_SERVICE, LOGIND_PATH, LOGIND_MANAGER_INTERFACE, "GetSessionByPID");
 
   if (message == NULL) {
-    fprintf(stderr, "Couldn't allocate dbus message\n");
+    (void)fprintf(stderr, "Couldn't allocate dbus message\n");
     exit(1);
   }
 
   if (!dbus_message_append_args(message, DBUS_TYPE_UINT32, &pid,
                                 DBUS_TYPE_INVALID)) {
-    fprintf(stderr, "Couldn't append arguments to a dbus message\n");
+    (void)fprintf(stderr, "Couldn't append arguments to a dbus message\n");
     dbus_message_unref(message);
     exit(1);
   }
@@ -37,40 +35,104 @@ char *get_session_id(DBusConnection *conn) {
 
   dbus_message_unref(message);
 
-  if (dbus_error_is_set(&error)) {
-    fprintf(stderr, "Dbus call error. %s: %s\n", error.name, error.message);
+  if (reply == NULL) {
+    (void)fprintf(stderr, "Dbus call error. %s: %s\n", error.name,
+                  error.message);
     dbus_error_free(&error);
     exit(1);
   }
 
-  char *sessionId;
-  if (dbus_message_get_args(reply, &error, DBUS_TYPE_OBJECT_PATH, &sessionId,
-                            DBUS_TYPE_INVALID)) {
-    sessionId = strdup(sessionId);
-  } else {
-    fprintf(stderr, "No session id\n");
+  const char *path = NULL;
+  if (!dbus_message_get_args(reply, &error, DBUS_TYPE_OBJECT_PATH, &path,
+                             DBUS_TYPE_INVALID)) {
+    (void)fprintf(stderr, "No session id\n");
+    dbus_error_free(&error);
+    dbus_message_unref(reply);
     exit(1);
   }
 
+  // path points into reply, so it is copied before reply is released
+  char *sessionId = strdup(path);
   dbus_message_unref(reply);
-
-  if (dbus_error_is_set(&error)) {
-    fprintf(stderr, "Dbus args get error. %s: %s\n", error.name, error.message);
-    dbus_error_free(&error);
+  if (sessionId == NULL) {
+    (void)fprintf(stderr, "Out of memory\n");
     exit(1);
   }
 
   return sessionId;
 }
 
-void run_env(char *env) {
-  char *value = getenv(env);
+// Adds a match rule for the signal member of the session interface on the session at path
+static void add_session_match(DBusConnection *conn, const char *member,
+                              const char *path) {
+  char *rule = NULL;
+  if (asprintf(&rule,
+               "type='signal'"
+               ",sender='" LOGIND_SERVICE "'"
+               ",interface='" LOGIND_SESSION_INTERFACE "'"
+               ",member='%s'"
+               ",path='%s'",
+               member, path) < 0) {
+    (void)fprintf(stderr, "Out of memory\n");
+    exit(1);
+  }
+
+  DBusError error;
+  dbus_error_init(&error);
+  dbus_bus_add_match(conn, rule, &error);
+  free(rule);
+  if (dbus_error_is_set(&error)) {
+    (void)fprintf(stderr, "Couldn't add a dbus match. %s: %s\n", error.name,
+                  error.message);
+    dbus_error_free(&error);
+    exit(1);
+  }
+}
+
+static void run_env(const char *env) {
+  const char *value = getenv(env);
   if (value != NULL) {
-    printf("Running command '%s'\n", value);
-    int res = system(value);
+    (void)printf("Running command '%s'\n", value);
+    // Running the command the user put in the environment is what this program is for
+    int res = system(value); // NOLINT(bugprone-command-processor,cert-env33-c,clang-analyzer-optin.taint.GenericTaint)
     if (res != 0) {
-      printf("Command '%s' failed with code %d\n", value, res);
+      (void)printf("Command '%s' failed with code %d\n", value, res);
     }
+  }
+}
+
+static void handle_prepare_for_sleep(DBusMessage *msg) {
+  DBusError error;
+  dbus_bool_t active = FALSE;
+  dbus_error_init(&error);
+  if (dbus_message_get_args(msg, &error, DBUS_TYPE_BOOLEAN, &active,
+                            DBUS_TYPE_INVALID)) {
+    if (active) {
+      (void)printf("Got suspend message\n");
+      run_env("ON_SUSPEND");
+    } else {
+      (void)printf("Got resume message\n");
+      run_env("ON_RESUME");
+    }
+  }
+
+  if (dbus_error_is_set(&error)) {
+    (void)fprintf(stderr, "Unable to get PrepareForSleep arg. %s: %s\n",
+                  error.name, error.message);
+    dbus_error_free(&error);
+  }
+}
+
+static void handle_message(DBusMessage *msg) {
+  if (dbus_message_is_signal(msg, LOGIND_SESSION_INTERFACE, "Lock")) {
+    (void)printf("Got lock message\n");
+    run_env("ON_LOCK");
+  } else if (dbus_message_is_signal(msg, LOGIND_SESSION_INTERFACE, "Unlock")) {
+    (void)printf("Got unlock message\n");
+    run_env("ON_UNLOCK");
+  } else if (dbus_message_is_signal(msg, LOGIND_MANAGER_INTERFACE,
+                                    "PrepareForSleep")) {
+    handle_prepare_for_sleep(msg);
   }
 }
 
@@ -81,79 +143,42 @@ int main(void) {
   /* connect to the daemon bus */
   DBusConnection *conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
   if (!conn) {
-    fprintf(stderr, "Failed to get a session DBus connection: %s\n",
-            err.message);
+    (void)fprintf(stderr, "Failed to get a session DBus connection: %s\n",
+                  err.message);
+    dbus_error_free(&err);
     return 1;
   }
 
   char *sessionId = get_session_id(conn);
-
-  char *rule;
-  asprintf(&rule,
-           "type='signal'"
-           ",sender='" LOGIND_SERVICE "'"
-           ",interface='" LOGIND_SESSION_INTERFACE "'"
-           ",member='Unlock'"
-           ",path='%s'",
-           sessionId);
-  dbus_bus_add_match(conn, rule, NULL);
-
-  asprintf(&rule,
-           "type='signal'"
-           ",sender='" LOGIND_SERVICE "'"
-           ",interface='" LOGIND_SESSION_INTERFACE "'"
-           ",member='Lock'"
-           ",path='%s'",
-           sessionId);
-  dbus_bus_add_match(conn, rule, NULL);
+  add_session_match(conn, "Unlock", sessionId);
+  add_session_match(conn, "Lock", sessionId);
+  free(sessionId);
 
   dbus_bus_add_match(conn,
                      "type='signal'"
                      ",sender='" LOGIND_SERVICE "'"
                      ",interface='" LOGIND_MANAGER_INTERFACE "'"
                      ",member='PrepareForSleep'",
-                     NULL);
+                     &err);
+  if (dbus_error_is_set(&err)) {
+    (void)fprintf(stderr, "Couldn't add a dbus match. %s: %s\n", err.name,
+                  err.message);
+    dbus_error_free(&err);
+    return 1;
+  }
 
-  printf("Starting dbus listener\n");
-  while (true) {
-    dbus_connection_read_write(conn, -1);
-
+  (void)printf("Starting dbus listener\n");
+  // read_write returns false only once the connection is closed
+  while (dbus_connection_read_write(conn, -1)) {
     DBusMessage *msg = dbus_connection_pop_message(conn);
     while (msg != NULL) {
-      if (dbus_message_is_signal(msg, LOGIND_SESSION_INTERFACE, "Lock")) {
-        printf("Got lock message\n");
-        run_env("ON_LOCK");
-      } else if (dbus_message_is_signal(msg, LOGIND_SESSION_INTERFACE,
-                                        "Unlock")) {
-        printf("Got unlock message\n");
-        run_env("ON_UNLOCK");
-      } else if (dbus_message_is_signal(msg, LOGIND_MANAGER_INTERFACE,
-                                        "PrepareForSleep")) {
-        DBusError error;
-        dbus_bool_t active;
-        dbus_error_init(&error);
-        if (dbus_message_get_args(msg, &error, DBUS_TYPE_BOOLEAN, &active,
-                                  DBUS_TYPE_INVALID)) {
-          if (active) {
-            printf("Got suspend message\n");
-            run_env("ON_SUSPEND");
-          } else {
-            printf("Got resume message\n");
-            run_env("ON_RESUME");
-          }
-        }
-
-        if (dbus_error_is_set(&error)) {
-          fprintf(stderr, "Unable to get PrepareForSleep arg. %s: %s\n",
-                  err.name, err.message);
-          dbus_error_free(&error);
-        }
-      }
-
+      handle_message(msg);
       dbus_message_unref(msg);
       msg = dbus_connection_pop_message(conn);
     }
   }
 
-  return EXIT_SUCCESS;
+  (void)fprintf(stderr, "Disconnected from DBus\n");
+  dbus_connection_unref(conn);
+  return 1;
 }
