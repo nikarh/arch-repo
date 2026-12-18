@@ -102,7 +102,7 @@ start=$EPOCHREALTIME
 ( for _ in $(seq 200); do echo "$EPOCHREALTIME $(level)"; sleep 0.01; done ) > "$samples" &
 sampler=$!
 sleep 0.5
-for _ in 1 2 3 4; do "$BIN" down; sleep 0.25; done
+for _ in 1 2; do "$BIN" down; sleep 0.25; done
 release=$EPOCHREALTIME
 wait "$sampler"
 # Until the release the level only goes down, and never stands still for 100 ms
@@ -111,9 +111,24 @@ awk -v s="$start" -v r="$release" '
       if (t - moved > 0.1) { still = t; exit } last = $2; n++ }
     END { if (up) { print "went up"; exit 1 } if (still) { printf "stood still at %.2f s\n", still; exit 1 } }
 ' "$samples" && ok "moves steadily while held" || fail "held key: $(awk -v s="$start" -v r="$release" '{ t = $1 - s } $1 <= r && NR % 5 == 1 { printf "%.2f:%s ", t, $2 }' "$samples")"
-# A tap, then 4 repeats of 250 ms at 1000 / 1.5 levels a second
-near "$(level)" "$(awk 'BEGIN { print 1000 - 62.5 - 4 * 0.25 * 1000 / 1.5 }')" 30 &&
+# A tap, then 2 repeats of 250 ms, at 1000 levels a second and then 1250
+near "$(level)" "$(awk 'BEGIN { print 1000 - 62.5 - 0.25 * 1000 - 0.25 * 1250 }')" 40 &&
     ok "held: level $(level)" || fail "held: level $(level)"
+settle
+
+echo "== held from the top to the bottom"
+set_raw "$TOP"
+: > "$samples"
+start=$EPOCHREALTIME
+"$BIN" down
+( for _ in $(seq 200); do echo "$EPOCHREALTIME $(level)"; sleep 0.01; done ) > "$samples" &
+sampler=$!
+sleep 0.5
+for _ in 1 2 3 4 5; do "$BIN" down; sleep 0.25; done
+wait "$sampler"
+bottom=$(awk -v s="$start" '$2 < 0.5 { printf "%.2f", $1 - s; exit }' "$samples")
+[[ -n $bottom ]] && awk -v b="$bottom" 'BEGIN { exit !(b <= 1.4) }' && ok "at the bottom after $bottom s" ||
+    fail "at the bottom after ${bottom:-never} s, not 1.25"
 settle
 
 echo "== a reading that isn't a number is skipped"
