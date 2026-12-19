@@ -75,8 +75,28 @@ _set_default_backend() {
     # aarch64 ships one generic CPU binary - no AVX2/AVX-512 split exists on
     # that architecture, so there's nothing to detect.
     if [ "$(uname -m)" = "aarch64" ]; then
+        # Vendored change: the ONNX build, which has every engine (Whisper
+        # too, and Parakeet and Moonshine, which the CPU build lacks).
+        if [ -f "$_backend_root/voxtype-onnx" ]; then
+            _install_active_binary "$_backend_root/voxtype-onnx"
+            echo "onnx"
+            return
+        fi
         _install_active_binary "$_backend_root/voxtype-cpu"
         echo "cpu"
+        return
+    fi
+
+    # Vendored change: the ONNX build for this CPU, which has every engine
+    # (Whisper too, and Parakeet and Moonshine, which the CPU builds lack), so
+    # any model can be chosen without switching binaries.
+    if _cpu_has avx512f && [ -f "$_backend_root/voxtype-onnx-avx512" ]; then
+        _install_active_binary "$_backend_root/voxtype-onnx-avx512"
+        echo "onnx-avx512"
+        return
+    elif _cpu_has avx2 && [ -f "$_backend_root/voxtype-onnx-avx2" ]; then
+        _install_active_binary "$_backend_root/voxtype-onnx-avx2"
+        echo "onnx-avx2"
         return
     fi
 
@@ -148,6 +168,16 @@ _preserve_or_set_backend() {
         case "$target" in
             */voxtype-avx512) _cpu_has avx512f || target="" ;;
             */voxtype-avx2) _cpu_has avx2 || target="" ;;
+        esac
+
+        # Vendored change: a plain CPU build becomes the ONNX build for the
+        # same CPU, which runs Whisper as well and has the other engines.
+        case "$target" in
+            */voxtype-avx512|*/voxtype-avx2)
+                [ -f "$_backend_root/voxtype-onnx-${target##*/voxtype-}" ] &&
+                    target="$_backend_root/voxtype-onnx-${target##*/voxtype-}" ;;
+            */voxtype-cpu)
+                [ -f "$_backend_root/voxtype-onnx" ] && target="$_backend_root/voxtype-onnx" ;;
         esac
 
         # Only a binary this package ships may become /usr/bin/voxtype,
