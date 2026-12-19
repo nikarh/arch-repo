@@ -1,0 +1,53 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+# Based on the official xdg-desktop-portal-wlr package by Christian Rebischke <chris.rebischke@archlinux.org> and Carl
+# Smedstad <carsme@archlinux.org>
+
+# My fork: a shared window is remembered like a screen (Chromium asks once), no crash when the chosen window closes
+# while the picker is open, shares that go on while it is, and fixes of upstream bugs. Its README has the rest.
+_pkgname=xdg-desktop-portal-wlr
+pkgname=$_pkgname-nikarh-git
+pkgver=0.9.0.r8.g75f136c
+pkgrel=1
+pkgdesc='xdg-desktop-portal backend for wlroots (nikarh'\''s fork)'
+arch=('x86_64')
+url='https://github.com/nikarh/xdg-desktop-portal-wlr'
+license=('MIT')
+depends=(
+  'glibc'
+  'grim'
+  'libdrm'
+  'libinih'
+  'libpipewire'
+  'mesa'
+  'pipewire'
+  'pipewire-session-manager'
+  'slurp'
+  'systemd-libs'
+  'wayland'
+  'xdg-desktop-portal'
+)
+makedepends=('git' 'meson' 'scdoc' 'wayland-protocols')
+provides=("$_pkgname=${pkgver%.r*}" 'xdg-desktop-portal-impl')
+conflicts=("$_pkgname")
+# A branch for each xdg-desktop-portal-wlr release
+source=("$_pkgname::git+$url.git#branch=nikarh/0.9.0"
+        'wlr-portals.conf')
+sha256sums=('SKIP'
+            '85b84ba8ba69e41295e7f02045c67b547df6eab1b137502b089ddf354f2a04de')
+
+pkgver() {
+  cd "$_pkgname"
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+  arch-meson "$_pkgname" build -D sd-bus-provider=libsystemd
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  install -Dm644 "$_pkgname/LICENSE" -t "$pkgdir/usr/share/licenses/$pkgname/"
+  # For XDG_CURRENT_DESKTOP=wlr, as in the official package (xdg-desktop-portal 1.18 needs a portals.conf)
+  install -Dm644 wlr-portals.conf -t "$pkgdir/usr/share/xdg-desktop-portal/"
+}

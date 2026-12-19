@@ -65,6 +65,7 @@ voxtype = {}
 volume-glide = {}
 waybar = { prune = true, heavy = true }  # ~4 min cold
 wayfreeze = {}
+xdg-desktop-portal-wlr-nikarh-git = { prune = true }
 xorg-on-input-hierarchy-change = {}
 xpadneo-dkms = {}
 xterm-alacritty-symlink = {}

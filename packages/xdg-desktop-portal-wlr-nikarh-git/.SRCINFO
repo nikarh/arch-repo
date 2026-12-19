@@ -1,0 +1,32 @@
+pkgbase = xdg-desktop-portal-wlr-nikarh-git
+	pkgdesc = xdg-desktop-portal backend for wlroots (nikarh's fork)
+	pkgver = 0.9.0.r8.g75f136c
+	pkgrel = 1
+	url = https://github.com/nikarh/xdg-desktop-portal-wlr
+	arch = x86_64
+	license = MIT
+	makedepends = git
+	makedepends = meson
+	makedepends = scdoc
+	makedepends = wayland-protocols
+	depends = glibc
+	depends = grim
+	depends = libdrm
+	depends = libinih
+	depends = libpipewire
+	depends = mesa
+	depends = pipewire
+	depends = pipewire-session-manager
+	depends = slurp
+	depends = systemd-libs
+	depends = wayland
+	depends = xdg-desktop-portal
+	provides = xdg-desktop-portal-wlr=0.9.0
+	provides = xdg-desktop-portal-impl
+	conflicts = xdg-desktop-portal-wlr
+	source = xdg-desktop-portal-wlr::git+https://github.com/nikarh/xdg-desktop-portal-wlr.git#branch=nikarh/0.9.0
+	source = wlr-portals.conf
+	sha256sums = SKIP
+	sha256sums = 85b84ba8ba69e41295e7f02045c67b547df6eab1b137502b089ddf354f2a04de
+
+pkgname = xdg-desktop-portal-wlr-nikarh-git
