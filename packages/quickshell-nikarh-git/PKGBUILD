@@ -1,0 +1,70 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+# Based on the official quickshell package by Caleb Maclennan <caleb@alerque.com>
+
+# My fork: the latest Quickshell release, with window capture through ext-image-copy-capture (on sway), and captures
+# that don't crash on a resize. Its README has the rest.
+_pkgname=quickshell
+pkgname=$_pkgname-nikarh-git
+pkgver=0.3.2.r4.gf26cb46
+pkgrel=1
+pkgdesc="Flexible toolkit for making desktop shells with QtQuick (nikarh's fork)"
+arch=(x86_64)
+url='https://github.com/nikarh/quickshell'
+license=(LGPL-3.0-only)
+depends=(cpptrace libcpptrace.so
+         glibc # libc.so libm.so
+         hicolor-icon-theme
+         jemalloc libjemalloc.so
+         libdrm # libdrm.so
+         libgcc libgcc_s.so
+         libglvnd libEGL.so libOpenGL.so
+         libpipewire libpipewire-0.3.so
+         libstdc++ libstdc++.so
+         libxcb # libxcb.so
+         mesa # libgbm.so
+         pam libpam.so
+         polkit
+         qt6-base # libQt6Core.so libQt6DBus.so libQt6Gui.so libQt6Network.so libQt6Widgets.so
+         qt6-declarative # libQt6Qml.so libQt6Quick.so
+         qt6-svg
+         qt6-wayland # libQt6WaylandClient.so
+         wayland libwayland-client.so)
+makedepends=(cli11
+             cmake
+             git
+             ninja
+             qt6-shadertools
+             spirv-tools
+             vulkan-headers
+             wayland-protocols)
+provides=("$_pkgname=${pkgver%.r*}")
+conflicts=("$_pkgname")
+# A branch for each Quickshell release
+source=("$_pkgname::git+$url.git#branch=nikarh/0.3.2")
+sha256sums=('SKIP')
+
+pkgver() {
+	cd "$_pkgname"
+	git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+	cd "$_pkgname"
+	# Quickshell is linked against Qt's private API, so it has to be built again with each Qt release
+	local cmake_options=(
+		-D CMAKE_BUILD_TYPE=RelWithDebInfo
+		-D DISTRIBUTOR="nikarh's fork (github.com/nikarh/arch-repo)"
+		-D DISTRIBUTOR_DEBUGINFO_AVAILABLE=No
+		-D CRASH_REPORTER=Off
+		-D CMAKE_INSTALL_PREFIX=/usr
+		-D INSTALL_QML_PREFIX=lib/qt6/qml
+	)
+	cmake -G Ninja -B build -W no-dev "${cmake_options[@]}"
+	cmake --build build
+}
+
+package() {
+	cd "$_pkgname"
+	DESTDIR="$pkgdir" cmake --install build
+	install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE
+}
