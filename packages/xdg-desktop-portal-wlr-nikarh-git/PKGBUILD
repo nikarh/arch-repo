@@ -6,7 +6,7 @@
 # while the picker is open, shares that go on while it is, and fixes of upstream bugs. Its README has the rest.
 _pkgname=xdg-desktop-portal-wlr
 pkgname=$_pkgname-nikarh-git
-pkgver=0.9.0.r8.g75f136c
+pkgver=0.9.0.r9.g50801c8
 pkgrel=1
 pkgdesc='xdg-desktop-portal backend for wlroots (nikarh'\''s fork)'
 arch=('x86_64')

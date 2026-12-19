@@ -1,6 +1,6 @@
 pkgbase = xdg-desktop-portal-wlr-nikarh-git
 	pkgdesc = xdg-desktop-portal backend for wlroots (nikarh's fork)
-	pkgver = 0.9.0.r8.g75f136c
+	pkgver = 0.9.0.r9.g50801c8
 	pkgrel = 1
 	url = https://github.com/nikarh/xdg-desktop-portal-wlr
 	arch = x86_64
