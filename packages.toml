@@ -53,7 +53,7 @@ qt5-location = { heavy = true }  # ~6 min cold
 qt5-sensors = {}
 qt5-webchannel = {}
 quickemu-git = { prune = true }
-quickshell-nikarh-git = { prune = true, heavy = true }
+quickshell-nikarh-git = { prune = true, heavy = true }  # ~7 min cold
 shikane = {}
 slack-desktop = { prune = true }
 sunshine = {}
