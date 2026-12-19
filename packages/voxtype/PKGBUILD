@@ -37,8 +37,8 @@
 
 pkgname=voxtype
 pkgver=1.3.2
-pkgrel=2
-pkgdesc="Push-to-talk voice-to-text for Linux (pre-built binaries)"
+pkgrel=3
+pkgdesc="Push-to-talk voice-to-text for Linux (pre-built binaries, ONNX CPU build from nikarh's fork)"
 arch=('x86_64' 'aarch64')
 url="https://voxtype.io"
 license=('MIT')
@@ -90,6 +90,20 @@ optdepends_aarch64=(
     'gtk4: the meeting window on desktops without Quickshell (voxtype-meetings-gtk4)'
     'quickshell: Quickshell-based OSD frontend (opt in via [osd] frontend = "quickshell")'
 )
+# Vendored change: the ONNX CPU binaries (voxtype-onnx-avx2 and
+# voxtype-onnx-avx512, the ones that run Parakeet on the CPU) are built from
+# my fork, https://github.com/nikarh/voxtype, branch nikarh/v$_vt_ver: the
+# release plus an imtype output driver (its .github/README.md). Every other
+# binary is upstream's release. A new commit on the branch needs a new pkgrel.
+makedepends_x86_64=(
+    'cargo'
+    'clang'
+    'cmake'
+    'git'
+    'pkgconf'
+    'protobuf'
+)
+options=('!lto' '!debug')
 replaces=('voxtype-bin')
 conflicts=('voxtype-bin')
 backup=('etc/voxtype/config.toml')
@@ -428,10 +442,28 @@ for _vt_arch in "${arch[@]}"; do
     fi
 done
 unset _vt_arch
+source_x86_64+=("voxtype-nikarh::git+https://github.com/nikarh/voxtype.git#branch=nikarh/v$_vt_ver")
+sha256sums_x86_64+=('SKIP')
 
 if (( ! ${PRINTSRCINFO:-0} && ! ${INFAKEROOT:-0} )); then
     printf '  -> %s\n' "voxtype-bin variants: ${_vt_selected[*]} (set VOXTYPE_VARIANTS to add more; see the PKGBUILD header)" >&2
 fi
+
+# The fork's voxtype, with the features and CPU floor of upstream's
+# Dockerfile.onnx (the onnx-avx2 release binary), without the GGUF worker,
+# which stays upstream's.
+build() {
+    [[ $CARCH == x86_64 ]] || return 0
+    cd "$srcdir/voxtype-nikarh"
+    export RUSTFLAGS="-C target-cpu=haswell -C target-feature=-avx512f,-avx512bw,-avx512cd,-avx512dq,-avx512vl,-gfni"
+    export GGML_NATIVE=OFF GGML_AVX512=OFF GGML_AVX_VNNI=OFF GGML_AVX512_VNNI=OFF
+    export ORT_STRATEGY=download
+    export CARGO_TARGET_DIR="$srcdir/target"
+    cargo build --release --locked --bin voxtype \
+        --features parakeet,moonshine,sensevoice,paraformer,dolphin,omnilingual,cohere,openvino-whisper,ml-diarization,gguf,cohere-gguf,parakeet-gguf \
+        --config 'profile.release.lto=false' \
+        --config 'profile.release.codegen-units=8'
+}
 
 # Install one variant's binary, GGUF worker and companion libraries.
 #
@@ -499,6 +531,11 @@ package() {
     for _v in "${_vt_selected[@]}"; do
         _vt_install_variant "$_v"
     done
+    if [[ $CARCH == x86_64 ]]; then
+        for _v in onnx-avx2 onnx-avx512; do
+            install -Dm755 "$srcdir/target/release/voxtype" "$pkgdir/usr/lib/voxtype/voxtype-$_v"
+        done
+    fi
 
     # /usr/bin/voxtype and the unversioned voxtype-onnx-cuda symlink are
     # created by the .install script's post_install/post_upgrade hooks so
