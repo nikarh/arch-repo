@@ -4,7 +4,7 @@
 # Needs makepkg, updpkgsums and vercmp (pacman, pacman-contrib), curl and jq.
 set -euo pipefail
 
-all=(herdr herdr-app herdr-core herdr-preview orca-ide paseo slack-desktop)
+all=(herdr herdr-app herdr-core herdr-preview orca-ide paseo paseo-gpui slack-desktop)
 
 cd "$(dirname "$0")/../packages"
 
@@ -29,6 +29,12 @@ latest() {
 			;;
 		orca-ide) github stablyai/orca ;;
 		paseo) github getpaseo/paseo ;;
+		# The newest nightly that has the GPUI tarball: 0.22.2-nightly.20261220.2 becomes 0.22.2.20261220.2
+		paseo-gpui)
+			fetch 'https://api.github.com/repos/getpaseo/paseo/releases?per_page=30' |
+				jq -r '[.[] | select(any(.assets[]; .name | startswith("Paseo-GPUI-NATIVE-EXPERIMENTAL-Linux-x64-")))][0].tag_name
+					| ltrimstr("v") | sub("-nightly\\."; ".")'
+			;;
 		slack-desktop) fetch 'https://slack.com/api/desktop.latestRelease?platform=linux&arch=x64&variant=deb' | jq -r .version ;;
 		*) echo "$1: no known upstream" >&2; return 1 ;;
 	esac

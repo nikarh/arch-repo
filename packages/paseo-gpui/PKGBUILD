@@ -1,0 +1,40 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=paseo-gpui
+# The release it comes after, then the day and the number of the nightly: v0.22.2-nightly.20261220.2
+pkgver=0.22.2.20261220.2
+pkgrel=1
+pkgdesc="Native GPUI client for the Paseo daemon, nightly builds (experimental)"
+arch=('x86_64')
+url="https://github.com/getpaseo/paseo"
+license=('Apache-2.0')
+depends=('alsa-lib'
+         'gcc-libs'
+         'glibc'
+         'hicolor-icon-theme'
+         'libxcb'
+         'libxkbcommon'
+         'libxkbcommon-x11'
+         'vulkan-icd-loader'
+         'wayland')
+optdepends=('paseo: the daemon it connects to')
+options=('!strip' '!debug')
+
+# Upstream's prebuilt tarball, this repo builds no Rust or JavaScript.
+_tag="v${pkgver%.*.*}-nightly.${pkgver#"${pkgver%.*.*}".}"
+_asset="Paseo-GPUI-NATIVE-EXPERIMENTAL-Linux-x64-${_tag#v}"
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/getpaseo/paseo/${_tag}/LICENSE")
+source_x86_64=("${pkgname}-${pkgver}-x86_64.tar.gz::${url}/releases/download/${_tag}/${_asset}.tar.gz")
+
+sha256sums=('79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3')
+sha256sums_x86_64=('b1b41cbca9b108ead59b0cbd8f644160053cfdaa3ec0e1e6cacd26f1d5e17a5f')
+
+package() {
+	cd paseo-gpui-linux-x64
+	# The launcher and the binary find libhermesvm, libjsi, libv8 and the JS bundle next to themselves
+	install -d "${pkgdir}/usr/lib/${pkgname}" "${pkgdir}/usr/bin"
+	cp -a bin lib "${pkgdir}/usr/lib/${pkgname}/"
+	ln -s "/usr/lib/${pkgname}/bin/paseo-gpui" "${pkgdir}/usr/bin/paseo-gpui"
+	cp -a share "${pkgdir}/usr/share"
+	cd ..
+	install -Dm644 "LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
