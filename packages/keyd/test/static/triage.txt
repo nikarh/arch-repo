@@ -1,0 +1,7 @@
+src/daemon.c: -Wanalyzer-fd-leak	false positive: the "leaked" fd is the listening socket (ipcfd, a global open for the daemon's lifetime); the analyzer confuses it with the socket accept() returns, which handle_client() closes on every path
+src/ipc.c: -Wanalyzer-fd-leak	not a bug: ipc_create_server() returns -1 with the socket open only when another keyd holds the lock, and the daemon then exits (die)
+src/device.c: intToPointerCast	false positive: ioctl(fd, EVIOCGRAB, (void *) 1) is how the kernel ABI passes the grab flag
+src/device.c: bugprone-suspicious-string-compare	style: if (strncmp(...)) continue; is the intended "does not start with event"
+src/keyd.c: clang-analyzer-core.NonNullParamChecker	false positive: atoi(getenv("KEYD_DEBUG") ? getenv("KEYD_DEBUG") : ""): the analyzer assumes the second getenv() can return NULL after the first did not
+src/macro.c: clang-analyzer-deadcode.DeadStores	style: an initial value that is overwritten, no effect
+src/dbg.c: clang-analyzer-deadcode.DeadStores	style: the last "sz +=" in dbg_print_evdev_details() is never read; the dump fits its buffer (3581 bytes at most, with every capability bit set)

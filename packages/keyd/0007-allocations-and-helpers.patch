@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nikolay Arhipov <n@arhipov.net>
+Date: Sun, 20 Dec 2026 19:03:27 +0200
+Subject: [PATCH] allocations and helpers: struct sizes, failed allocations, a
+ leaked descriptor
+
+K29 vkbd_init() allocated sizeof(pointer), not sizeof(struct vkbd), in the
+    uinput and usb-gadget backends: on 32-bit builds the struct does not fit.
+K30 calloc() results were used unchecked (a keyboard, a config entry, the
+    virtual keyboard); die() is now declared noreturn.
+K31 xread() and xwrite() did arithmetic on void pointers (a GNU extension,
+    undefined in ISO C).
+K32 With KEYD_DEBUG=2, the capability dump of a device left the device's
+    descriptor open when EVIOCGNAME failed.
+---
+ src/daemon.c          | 3 +++
+ src/dbg.c             | 1 +
+ src/keyboard.c        | 2 ++
+ src/log.h             | 2 +-
+ src/util.c            | 4 ++--
+ src/vkbd/uinput.c     | 7 ++++++-
+ src/vkbd/usb-gadget.c | 7 ++++++-
+ 7 files changed, 21 insertions(+), 5 deletions(-)
+
+diff --git a/src/daemon.c b/src/daemon.c
+index eb12479..81504e6 100644
+--- a/src/daemon.c
++++ b/src/daemon.c
+@@ -208,6 +208,9 @@ static void load_configs(void)
+ 		if (len >= 5 && !strcmp(path + len - 5, ".conf")) {
+ 			struct config_ent *ent = calloc(1, sizeof(struct config_ent));
+ 
++			if (!ent)
++				die("calloc");
++
+ 			keyd_log("CONFIG: parsing b{%s}\n", path);
+ 
+ 			if (config_parse(&ent->config, path) >= 0) {
+diff --git a/src/dbg.c b/src/dbg.c
+index 84d8c62..3d615f2 100644
+--- a/src/dbg.c
++++ b/src/dbg.c
+@@ -54,6 +54,7 @@ void dbg_print_evdev_details(const char *path)
+ 
+ 	if (ioctl(fd, EVIOCGNAME(sizeof(name)), name) == -1) {
+ 		perror("ioctl");
++		close(fd);
+ 		return;
+ 	}
+ 
+diff --git a/src/keyboard.c b/src/keyboard.c
+index 635444b..9a00c73 100644
+--- a/src/keyboard.c
++++ b/src/keyboard.c
+@@ -860,6 +860,8 @@ struct keyboard *new_keyboard(struct config *config, const struct output *output
+ 	struct keyboard *kbd;
+ 
+ 	kbd = calloc(1, sizeof(struct keyboard));
++	if (!kbd)
++		die("calloc");
+ 
+ 	kbd->original_config = config;
+ 	memcpy(&kbd->config, kbd->original_config, sizeof(struct config));
+diff --git a/src/log.h b/src/log.h
+index 5d4586a..a1bf837 100644
+--- a/src/log.h
++++ b/src/log.h
+@@ -20,7 +20,7 @@
+ 
+ void _keyd_log(int level, const char *fmt, ...);
+ void _vkeyd_log(const char *fmt, va_list ap);
+-void die(const char *fmt, ...);
++void die(const char *fmt, ...) __attribute__((noreturn));
+ 
+ extern int log_level;
+ extern int suppress_colours;
+diff --git a/src/util.c b/src/util.c
+index 8e35ec5..5dbf2a7 100644
+--- a/src/util.c
++++ b/src/util.c
+@@ -6,7 +6,7 @@ void xwrite(int fd, const void *buf, size_t sz)
+ 	ssize_t n;
+ 
+ 	while(sz != nwr) {
+-		n = write(fd, buf+nwr, sz-nwr);
++		n = write(fd, (const char *)buf + nwr, sz - nwr);
+ 		if (n < 0) {
+ 			perror("write");
+ 			exit(-1);
+@@ -21,7 +21,7 @@ void xread(int fd, void *buf, size_t sz)
+ 	ssize_t n;
+ 
+ 	while(sz != nrd) {
+-		n = read(fd, buf+nrd, sz-nrd);
++		n = read(fd, (char *)buf + nrd, sz - nrd);
+ 		if (n < 0) {
+ 			perror("read");
+ 			exit(-1);
+diff --git a/src/vkbd/uinput.c b/src/vkbd/uinput.c
+index 785efa2..a44235c 100644
+--- a/src/vkbd/uinput.c
++++ b/src/vkbd/uinput.c
+@@ -229,7 +229,12 @@ struct vkbd *vkbd_init(const char *name)
+ {
+ 	pthread_t tid;
+ 
+-	struct vkbd *vkbd = calloc(1, sizeof vkbd);
++	struct vkbd *vkbd = calloc(1, sizeof *vkbd);
++
++	if (!vkbd) {
++		perror("calloc");
++		exit(-1);
++	}
+ 	vkbd->fd = create_virtual_keyboard(name);
+ 	vkbd->pfd = create_virtual_pointer("keyd virtual pointer");
+ 
+diff --git a/src/vkbd/usb-gadget.c b/src/vkbd/usb-gadget.c
+index 6b9853b..c602a5a 100644
+--- a/src/vkbd/usb-gadget.c
++++ b/src/vkbd/usb-gadget.c
+@@ -128,7 +128,12 @@ static void update_key_state(uint16_t code, int state)
+ 
+ struct vkbd *vkbd_init(const char *name)
+ {
+-	struct vkbd *vkbd = calloc(1, sizeof vkbd);
++	struct vkbd *vkbd = calloc(1, sizeof *vkbd);
++
++	if (!vkbd) {
++		perror("calloc");
++		exit(-1);
++	}
+ 	vkbd->fd = create_virtual_keyboard();
+ 
+ 	return vkbd;

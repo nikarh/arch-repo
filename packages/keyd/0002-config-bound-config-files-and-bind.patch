@@ -1,0 +1,328 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nikolay Arhipov <n@arhipov.net>
+Date: Sun, 20 Dec 2026 19:03:27 +0200
+Subject: [PATCH] config: bound and check what config files and `keyd bind`
+ can contain
+
+Config files are read at start and on `keyd reload`, and `keyd bind` sends
+one line of config over the socket (group keyd). Each of these crashed the
+daemon, or wrote past a buffer when built without asserts:
+
+K02 A composite layer of more than 8 layers ([a+b+c+d+e+f+g+h+i]) wrote past
+    constituents[8] into the next layer: the bound tested a counter that was
+    never incremented.
+K03 A section named [] or [:] passed NULL to strcpy(), and to a "%s".
+K04 A function with more than 5 arguments (keyd bind 'a = swap(a,b,c,d,e,f)')
+    failed an assert; without asserts it overflowed args[5] on the stack.
+K05 The name of a config file was part of the format string of every
+    warning about it: /etc/keyd/x%s%s.conf with a warning crashed the daemon.
+K06 A section name of 256 characters or more was left without its NUL.
+K07 colorize() wrote one byte past its 1024-byte buffer when a message
+    filled it (a warning about a file included by a long path).
+K08 Limits that only an assert enforced: an include path near PATH_MAX, a
+    line over 4096 characters, more than 128 includes, 4096 lines or 64 KiB
+    in all, more than 64 device ids, 32 sections or 1024 entries in one.
+    Without asserts each was an out-of-bounds write. Now a line is cut, a
+    device id past the 64th is warned about and ignored, and the rest fail
+    the parse of that file, like any other config error.
+K09 parse_key_sequence("C-") read the byte after the string's NUL.
+K10 size_t values were printed with %ld and %zd.
+
+The chord key array is also zero-initialised, so no uninitialised bytes are
+copied into the config (the clang analyzer's finding; harmless as such).
+---
+ src/config.c | 71 ++++++++++++++++++++++++++++++++++------------------
+ src/ini.c    |  8 +++---
+ src/keys.c   |  2 +-
+ src/log.c    |  2 +-
+ 4 files changed, 54 insertions(+), 29 deletions(-)
+
+diff --git a/src/config.c b/src/config.c
+index 3557fb0..282b694 100644
+--- a/src/config.c
++++ b/src/config.c
+@@ -51,9 +51,11 @@ static void config_warn(const char *fmt, ...)
+ 	char buf[1024];
+ 
+ 	if (current_file)
+-		snprintf(buf, sizeof buf, "\ty{WARNING:} b{%s}:r{%zd}: %s\n", current_file, current_line + 1, fmt);
++		_keyd_log(0, "\ty{WARNING:} b{%s}:r{%zu}: ", current_file, current_line + 1);
+ 	else
+-		snprintf(buf, sizeof buf, "\ty{WARNING:} %s\n", fmt);
++		_keyd_log(0, "\ty{WARNING:} ");
++
++	snprintf(buf, sizeof buf, "%s\n", fmt);
+ 
+ 	nr_warnings++;
+ 	va_start(ap, fmt);
+@@ -140,7 +142,8 @@ static int resolve_include_path(const char *config_path, const char *include_pat
+ 	if (!dirname(config_dir))
+ 		return -1;
+ 
+-	assert(strlen(config_dir) + strlen(include_path) + 2 < PATH_MAX);
++	if (strlen(config_dir) + strlen(include_path) + 2 >= PATH_MAX)
++		return -1;
+ 
+ 	len = strlen(config_dir);
+ 	strcpy(resolved_path, config_dir);
+@@ -154,16 +157,19 @@ static int resolve_include_path(const char *config_path, const char *include_pat
+ 	return !exists_and_is_relative(DATA_DIR, resolved_path);
+ }
+ 
+-static void append_line(char *buf, size_t buf_sz, size_t *off, const char *line)
++static int append_line(char *buf, size_t buf_sz, size_t *off, const char *line)
+ {
+ 	size_t len = strlen(line);
+-	assert(*off + len + 2 < buf_sz);
++
++	if (*off + len + 2 >= buf_sz)
++		return -1;
+ 
+ 	memcpy(buf + *off, line, len);
+ 	buf[*off + len] = '\n';
+ 	buf[*off + len + 1] = 0;
+ 
+ 	*off += len + 1;
++	return 0;
+ }
+ 
+ static const char *read_line(FILE *fh)
+@@ -177,8 +183,8 @@ static const char *read_line(FILE *fh)
+ 		if (c == -1 || c == '\n')
+ 			break;
+ 
+-		assert(n < (sizeof(line)-1));
+-		line[n++] = c;
++		if (n < sizeof(line) - 1)
++			line[n++] = c;
+ 	}
+ 
+ 	if (n == 0 && c == -1)
+@@ -215,7 +221,10 @@ static char *read_config_file(const char *path, struct srcmap *srcmap)
+ 		if (!strncmp(line, include_prefix, include_prefix_len)) {
+ 			char *include_path;
+ 
+-			assert(srcmap->num_paths < ARRAY_SIZE(srcmap->paths));
++			if (srcmap->num_paths >= ARRAY_SIZE(srcmap->paths)) {
++				config_warn("too many includes");
++				goto overflow;
++			}
+ 
+ 			include_path = srcmap->paths[srcmap->num_paths];
+ 			if (!resolve_include_path(path, line + include_prefix_len, include_path)) {
+@@ -229,9 +238,12 @@ static char *read_config_file(const char *path, struct srcmap *srcmap)
+ 
+ 				srcmap->num_paths++;
+ 				while ((line = read_line(fh))) {
+-					append_line(output, sizeof output, &off, line);
++					if (output_line_num >= ARRAY_SIZE(srcmap->entries) ||
++					    append_line(output, sizeof output, &off, line)) {
++						fclose(fh);
++						goto overflow;
++					}
+ 
+-					assert(output_line_num < ARRAY_SIZE(srcmap->entries));
+ 					srcmap->entries[output_line_num].path = include_path;
+ 					srcmap->entries[output_line_num].line = include_line_num++;
+ 
+@@ -243,9 +255,10 @@ static char *read_config_file(const char *path, struct srcmap *srcmap)
+ 				config_warn("failed to resolve include path %s", line + include_prefix_len);
+ 			}
+ 		} else {
+-			append_line(output, sizeof output, &off, line);
++			if (output_line_num >= ARRAY_SIZE(srcmap->entries) ||
++			    append_line(output, sizeof output, &off, line))
++				goto overflow;
+ 
+-			assert(output_line_num < ARRAY_SIZE(srcmap->entries));
+ 			srcmap->entries[output_line_num].line = config_line_num;
+ 			srcmap->entries[output_line_num].path = srcmap->paths[0];
+ 
+@@ -257,6 +270,11 @@ static char *read_config_file(const char *path, struct srcmap *srcmap)
+ 
+ 	fclose(fh);
+ 	return output;
++
++overflow:
++	config_warn("config is too large, or has too many lines or includes");
++	fclose(fh);
++	return NULL;
+ }
+ 
+ 
+@@ -319,7 +337,7 @@ static int set_layer_entry(const struct config *config,
+ 		//TODO: Handle aliases
+ 		char *tok;
+ 		struct descriptor *ld;
+-		uint8_t keys[ARRAY_SIZE(layer->chords[0].keys)];
++		uint8_t keys[ARRAY_SIZE(layer->chords[0].keys)] = {0};
+ 		size_t n = 0;
+ 
+ 		for (tok = strtok(key, "+"); tok; tok = strtok(NULL, "+")) {
+@@ -330,7 +348,7 @@ static int set_layer_entry(const struct config *config,
+ 			}
+ 
+ 			if (n >= ARRAY_SIZE(keys)) {
+-				err("chords cannot contain more than %ld keys", n);
++				err("chords cannot contain more than %zu keys", n);
+ 				return -1;
+ 			}
+ 
+@@ -343,7 +361,7 @@ static int set_layer_entry(const struct config *config,
+ 		} else {
+ 			struct chord *chord;
+ 			if (layer->nr_chords >= ARRAY_SIZE(layer->chords)) {
+-				err("max chords exceeded(%ld)", layer->nr_chords);
++				err("max chords exceeded(%zu)", layer->nr_chords);
+ 				return -1;
+ 			}
+ 
+@@ -393,7 +411,6 @@ static int new_layer(char *s, const struct config *config, struct layer *layer)
+ 
+ 	if (strchr(name, '+')) {
+ 		char *layername;
+-		int n = 0;
+ 
+ 		layer->type = LT_COMPOSITE;
+ 		layer->nr_constituents = 0;
+@@ -411,7 +428,7 @@ static int new_layer(char *s, const struct config *config, struct layer *layer)
+ 				return -1;
+ 			}
+ 
+-			if (n >= ARRAY_SIZE(layer->constituents)) {
++			if (layer->nr_constituents >= ARRAY_SIZE(layer->constituents)) {
+ 				err("max composite layers (%d) exceeded", ARRAY_SIZE(layer->constituents));
+ 				return -1;
+ 			}
+@@ -456,6 +473,11 @@ static int config_add_layer(struct config *config, const char *s)
+ 	strcpy(buf, s);
+ 	name = strtok(buf, ":");
+ 
++	if (!name) {
++		err("invalid section name \"%s\"", s);
++		return -1;
++	}
++
+ 	if (config_get_layer_index(config, name) != -1)
+ 			return 1;
+ 
+@@ -531,7 +553,8 @@ exit:
+ 			return -1;
+ 
+ 		if (arg != c) {
+-			assert(*nargs < 5);
++			if (*nargs >= 5)
++				return -1;
+ 			args[(*nargs)++] = arg;
+ 		}
+ 
+@@ -577,7 +600,7 @@ int parse_macro_expression(const char *s, struct macro *macro)
+ 	char *ptr = buf;
+ 
+ 	if (len >= sizeof(buf)) {
+-		err("macro size exceeded maximum size (%ld)\n", sizeof(buf));
++		err("macro size exceeded maximum size (%zu)\n", sizeof(buf));
+ 		return -1;
+ 	}
+ 
+@@ -603,7 +626,7 @@ static int parse_command(const char *s, struct command *command)
+ 		return -1;
+ 
+ 	if (len > (int)sizeof(command->cmd)) {
+-		err("max command length (%ld) exceeded\n", sizeof(command->cmd));
++		err("max command length (%zu) exceeded\n", sizeof(command->cmd));
+ 		return 1;
+ 	}
+ 
+@@ -856,23 +879,21 @@ static void parse_id_section(struct config *config, struct ini_section *section)
+ 
+ 		if (!strcmp(s, "*")) {
+ 			config->wildcard = 1;
++		} else if (config->nr_ids >= ARRAY_SIZE(config->ids)) {
++			config_warn("too many device ids, ignoring %s", s);
+ 		} else if (strstr(s, "m:") == s) {
+-			assert(config->nr_ids < ARRAY_SIZE(config->ids));
+ 			config->ids[config->nr_ids].flags = ID_MOUSE;
+ 
+ 			snprintf(config->ids[config->nr_ids++].id, sizeof(config->ids[0].id), "%s", s+2);
+ 		} else if (strstr(s, "k:") == s) {
+-			assert(config->nr_ids < ARRAY_SIZE(config->ids));
+ 			config->ids[config->nr_ids].flags = ID_KEYBOARD | ID_KEY;
+ 
+ 			snprintf(config->ids[config->nr_ids++].id, sizeof(config->ids[0].id), "%s", s+2);
+ 		} else if (strstr(s, "-") == s) {
+-			assert(config->nr_ids < ARRAY_SIZE(config->ids));
+ 			config->ids[config->nr_ids].flags = ID_EXCLUDED;
+ 
+ 			snprintf(config->ids[config->nr_ids++].id, sizeof(config->ids[0].id), "%s", s+1);
+ 		} else if (strlen(s) < sizeof(config->ids[config->nr_ids].id)-1) {
+-			assert(config->nr_ids < ARRAY_SIZE(config->ids));
+ 			config->ids[config->nr_ids].flags = ID_KEYBOARD | ID_KEY | ID_MOUSE;
+ 
+ 			snprintf(config->ids[config->nr_ids++].id, sizeof(config->ids[0].id), "%s", s);
+@@ -958,6 +979,8 @@ static int do_parse(struct config *config, char *content, const struct srcmap *s
+ 			continue;
+ 
+ 		layername = strtok(section->name, ":");
++		if (!layername)
++			continue;
+ 
+ 		for (j = 0; j < section->nr_entries;j++) {
+ 			char entry[MAX_EXP_LEN];
+diff --git a/src/ini.c b/src/ini.c
+index 6029293..36d9db3 100644
+--- a/src/ini.c
++++ b/src/ini.c
+@@ -107,13 +107,14 @@ struct ini *ini_parse_string(char *s, const char *default_section_name)
+ 		switch (line[0]) {
+ 		case '[':
+ 			if (line[len-1] == ']') {
+-				assert(n < MAX_SECTIONS);
++				if (n >= MAX_SECTIONS)
++					return NULL;
+ 
+ 				section = &ini.sections[n++];
+ 
+ 				line[len-1] = 0;
+ 
+-				strncpy(section->name, line+1, sizeof(section->name));
++				snprintf(section->name, sizeof(section->name), "%s", line+1);
+ 				section->nr_entries = 0;
+ 				section->lnum = ln;
+ 
+@@ -136,7 +137,8 @@ struct ini *ini_parse_string(char *s, const char *default_section_name)
+ 				return NULL;
+ 		}
+ 
+-		assert(section->nr_entries < MAX_SECTION_ENTRIES);
++		if (section->nr_entries >= MAX_SECTION_ENTRIES)
++			return NULL;
+ 
+ 		ent = &section->entries[section->nr_entries++];
+ 		parse_kvp(line, &ent->key, &ent->val);
+diff --git a/src/keys.c b/src/keys.c
+index bb1b01b..f1d8194 100644
+--- a/src/keys.c
++++ b/src/keys.c
+@@ -353,7 +353,7 @@ int parse_key_sequence(const char *s, uint8_t *codep, uint8_t *modsp)
+ 
+ 	uint8_t mods = 0;
+ 
+-	while (c[1] == '-') {
++	while (c[0] && c[1] == '-') {
+ 		switch (*c) {
+ 		case 'C':
+ 			mods |= MOD_CTRL;
+diff --git a/src/log.c b/src/log.c
+index 2082b97..2b14258 100644
+--- a/src/log.c
++++ b/src/log.c
+@@ -22,7 +22,7 @@ static const char *colorize(const char *s)
+ 	size_t n  = 0;
+ 	int inside_escape = 0;
+ 
+-	for (i = 0; s[i] != 0 && n < sizeof(buf); i++) {
++	for (i = 0; s[i] != 0 && n < sizeof(buf) - 1; i++) {
+ 		if (s[i+1] == '{') {
+ 			int escape_num = 0;
+ 

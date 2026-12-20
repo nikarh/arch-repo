@@ -1,0 +1,163 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nikolay Arhipov <n@arhipov.net>
+Date: Sun, 20 Dec 2026 19:03:27 +0200
+Subject: [PATCH] ipc: a socket client cannot stall, abort or end the
+ daemon
+
+The daemon serves one socket client at a time, in its event loop: while it
+waits on a client, no key is remapped. Anyone in group keyd can connect.
+
+K11 Text with a truncated UTF-8 sequence (keyd input $'\xe2', keyd do
+    $'\xf0') failed an assert in utf8_read_char(); without asserts it read
+    past the terminating NUL. Invalid and truncated sequences now read as
+    U+FFFD, one byte at a time.
+K12 A client that sent part of a message and hung up left the daemon in
+    xread() forever: read() returning 0 was not an end.
+K13 A client that connected and sent nothing blocked the daemon until it
+    hung up (and then, K12).
+K14 A client that closed before reading the reply made the daemon exit:
+    xwrite() exits on EPIPE.
+K15 The client side (keyd reload) passed NULL to memcpy() with size 0.
+
+Messages are now read with a 1 s receive timeout and a short read is an
+error; replies are sent with send(MSG_NOSIGNAL) and a failure only closes
+that connection.
+---
+ src/daemon.c | 32 ++++++++++++++++++++++++++++----
+ src/keyd.c   |  3 ++-
+ src/string.c | 25 ++++++++++++++-----------
+ 3 files changed, 44 insertions(+), 16 deletions(-)
+
+diff --git a/src/daemon.c b/src/daemon.c
+index 0f4a8b5..7e3fd3d 100644
+--- a/src/daemon.c
++++ b/src/daemon.c
+@@ -92,7 +92,7 @@ static void add_listener(int con)
+ 
+ 	if (nr_listeners == ARRAY_SIZE(listeners)) {
+ 		char s[] = "Max listeners exceeded\n";
+-		xwrite(con, &s, sizeof s);
++		send(con, s, sizeof s, MSG_NOSIGNAL);
+ 
+ 		close(con);
+ 		return;
+@@ -313,7 +313,7 @@ static void send_success(int con)
+ 	msg.type = IPC_SUCCESS;;
+ 	msg.sz = 0;
+ 
+-	xwrite(con, &msg, sizeof msg);
++	send(con, &msg, sizeof msg, MSG_NOSIGNAL);
+ 	close(con);
+ }
+ 
+@@ -327,7 +327,7 @@ static void send_fail(int con, const char *fmt, ...)
+ 	msg.type = IPC_FAIL;
+ 	msg.sz = vsnprintf(msg.data, sizeof(msg.data), fmt, args);
+ 
+-	xwrite(con, &msg, sizeof msg);
++	send(con, &msg, sizeof msg, MSG_NOSIGNAL);
+ 	close(con);
+ 
+ 	va_end(args);
+@@ -398,11 +398,35 @@ static int input(char *buf, size_t sz, uint32_t timeout)
+ 	return 0;
+ }
+ 
++/* A client must not be able to stall or kill the daemon. */
++static int read_message(int con, struct ipc_message *msg)
++{
++	struct timeval tv = { .tv_sec = 1 };
++	size_t nrd = 0;
++
++	setsockopt(con, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
++	setsockopt(con, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
++
++	while (nrd < sizeof *msg) {
++		ssize_t n = read(con, (char *)msg + nrd, sizeof *msg - nrd);
++
++		if (n <= 0)
++			return -1;
++
++		nrd += n;
++	}
++
++	return 0;
++}
++
+ static void handle_client(int con)
+ {
+ 	struct ipc_message msg;
+ 
+-	xread(con, &msg, sizeof msg);
++	if (read_message(con, &msg)) {
++		close(con);
++		return;
++	}
+ 
+ 	if (msg.sz >= sizeof(msg.data)) {
+ 		send_fail(con, "maximum message size exceeded");
+diff --git a/src/keyd.c b/src/keyd.c
+index 82ff4aa..b9c4e33 100644
+--- a/src/keyd.c
++++ b/src/keyd.c
+@@ -15,7 +15,8 @@ static int ipc_exec(int type, const char *data, size_t sz, uint32_t timeout)
+ 	msg.type = type;
+ 	msg.sz = sz;
+ 	msg.timeout = timeout;
+-	memcpy(msg.data, data, sz);
++	if (sz)
++		memcpy(msg.data, data, sz);
+ 
+ 	int con = ipc_connect();
+ 
+diff --git a/src/string.c b/src/string.c
+index dfcdc60..92835e2 100644
+--- a/src/string.c
++++ b/src/string.c
+@@ -7,6 +7,12 @@
+ 
+ #include "string.h"
+ 
++static int is_cont(unsigned char c)
++{
++	return (c & 0xC0) == 0x80;
++}
++
++/* Invalid or truncated sequences consume one byte and yield U+FFFD. */
+ int utf8_read_char(const char *_s, uint32_t *code)
+ {
+ 	const unsigned char *s = (const unsigned char*)_s;
+@@ -14,25 +20,22 @@ int utf8_read_char(const char *_s, uint32_t *code)
+ 	if (!s[0])
+ 		return 0;
+ 
+-	if (s[0] >= 0xF0) {
+-		assert(s[1]);
+-		assert(s[2]);
+-		assert(s[3]);
++	if (s[0] >= 0xF0 && is_cont(s[1]) && is_cont(s[2]) && is_cont(s[3])) {
+ 		*code = (s[0] & 0x07) << 18 | (s[1] & 0x3F) << 12 | (s[2] & 0x3F) << 6 | (s[3] & 0x3F);
+ 		return 4;
+-	} else if (s[0] >= 0xE0) {
+-		assert(s[1]);
+-		assert(s[2]);
++	} else if (s[0] >= 0xE0 && s[0] < 0xF0 && is_cont(s[1]) && is_cont(s[2])) {
+ 		*code = (s[0] & 0x0F) << 12 | (s[1] & 0x3F) << 6 | (s[2] & 0x3F);
+ 		return 3;
+-	} else if (s[0] >= 0xC0) {
+-		assert(s[1]);
++	} else if (s[0] >= 0xC0 && s[0] < 0xE0 && is_cont(s[1])) {
+ 		*code = (s[0] & 0x1F) << 6 | (s[1] & 0x3F);
+ 		return 2;
+-	} else {
+-		*code = s[0] & 0x7F;
++	} else if (s[0] < 0x80) {
++		*code = s[0];
+ 		return 1;
+ 	}
++
++	*code = 0xFFFD;
++	return 1;
+ }
+ 
+ int utf8_strlen(const char *s)

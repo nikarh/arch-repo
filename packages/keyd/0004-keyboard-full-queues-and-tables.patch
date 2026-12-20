@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nikolay Arhipov <n@arhipov.net>
+Date: Sun, 20 Dec 2026 19:03:27 +0200
+Subject: [PATCH] keyboard: full event queues, chord slots and timeout
+ tables do not abort or overflow
+
+Each of these tables had an assert as its only bound: the daemon aborted,
+and without asserts the write went past the table.
+
+K16 While an overloaded key is pending, events are queued, 32 at most
+    (rvaiya/keyd#1044). Clicks and wheel notches of any mouse count, so
+    holding an overloadt() key and scrolling filled it. A full queue now
+    resolves the key as held, as its timeout would.
+K17 The chord queue, 32 events, filled the same way while a chord waited for
+    chord_hold_timeout. A full queue now ends the wait.
+K18 A fourth chord held while three were active (there are three chord
+    slots) failed an assert. Its keys are now replayed as plain keys.
+K19 The 128 pending wake-ups: a macro bound to a free-spinning wheel, or any
+    key struck fast enough, schedules one per strike. A wake-up that does not
+    fit is dropped; that action then resolves at the next event.
+---
+ src/keyboard.c | 32 ++++++++++++++++++++++++--------
+ 1 file changed, 24 insertions(+), 8 deletions(-)
+
+diff --git a/src/keyboard.c b/src/keyboard.c
+index 97797c3..fad47ad 100644
+--- a/src/keyboard.c
++++ b/src/keyboard.c
+@@ -466,7 +466,11 @@ static void setlayout(struct keyboard *kbd, uint8_t idx)
+ 
+ static void schedule_timeout(struct keyboard *kbd, long timeout)
+ {
+-	assert(kbd->nr_timeouts < ARRAY_SIZE(kbd->timeouts));
++	/* Full: drop the wake-up rather than write past the table. The pending
++	   action then resolves on the next event instead of on time. */
++	if (kbd->nr_timeouts >= ARRAY_SIZE(kbd->timeouts))
++		return;
++
+ 	kbd->timeouts[kbd->nr_timeouts++] = timeout;
+ }
+ 
+@@ -913,10 +917,11 @@ static int resolve_chord(struct keyboard *kbd)
+ 			}
+ 		}
+ 
+-		assert(code);
+-
+-		queue_offset = chord->sz;
+-		process_event(kbd, code, 1, kbd->chord.last_code_time);
++		/* All chord slots busy: replay the keys unchorded. */
++		if (code) {
++			queue_offset = chord->sz;
++			process_event(kbd, code, 1, kbd->chord.last_code_time);
++		}
+ 	}
+ 
+ 
+@@ -1023,6 +1028,11 @@ static int handle_chord(struct keyboard *kbd,
+ 			return 0;
+ 		}
+ 
++		if (kbd->chord.queue_sz == ARRAY_SIZE(kbd->chord.queue)) {
++			abort_chord(kbd);
++			return 0;
++		}
++
+ 		enqueue_chord_event(kbd, code, pressed, time);
+ 
+ 		if (!pressed)
+@@ -1058,6 +1068,11 @@ static int handle_chord(struct keyboard *kbd,
+ 			return 0;
+ 		}
+ 
++		if (kbd->chord.queue_sz == ARRAY_SIZE(kbd->chord.queue)) {
++			resolve_chord(kbd);
++			return 0;
++		}
++
+ 		enqueue_chord_event(kbd, code, pressed, time);
+ 
+ 		if (!pressed) {
+@@ -1107,6 +1122,7 @@ int handle_pending_timeout(struct keyboard *kbd, uint8_t event_code, int pressed
+ int handle_pending_overload(struct keyboard *kbd, uint8_t code, int pressed, long time)
+ {
+ 	struct descriptor action;
++	int full = 0;
+ 
+ 	if (!kbd->pending_overload.code)
+ 		return 0;
+@@ -1114,8 +1130,6 @@ int handle_pending_overload(struct keyboard *kbd, uint8_t code, int pressed, lon
+ 	if (code) {
+ 		struct key_event *ev;
+ 
+-		assert(kbd->pending_overload.queue_sz < ARRAY_SIZE(kbd->pending_overload.queue));
+-
+ 		if (!pressed) {
+ 			size_t i;
+ 			int found = 0;
+@@ -1135,10 +1149,12 @@ int handle_pending_overload(struct keyboard *kbd, uint8_t code, int pressed, lon
+ 		ev->timestamp = time;
+ 
+ 		kbd->pending_overload.queue_sz++;
++		full = kbd->pending_overload.queue_sz == ARRAY_SIZE(kbd->pending_overload.queue);
+ 	}
+ 
+ 
+-	if (time >= kbd->pending_overload.expiration)
++	/* A full queue resolves the key as held, like an expired timeout. */
++	if (full || time >= kbd->pending_overload.expiration)
+ 		action = kbd->pending_overload.action2;
+ 	else if (code == kbd->pending_overload.code)
+ 		action = kbd->pending_overload.action1;

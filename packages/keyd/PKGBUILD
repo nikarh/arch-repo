@@ -5,7 +5,7 @@
 pkgname=keyd
 pkgver=2.6.0
 # Above extra's 2.6.0-5, so this build stays installed
-pkgrel=6
+pkgrel=7
 pkgdesc="A key remapping daemon for linux"
 arch=(x86_64)
 url="https://github.com/rvaiya/keyd"
@@ -18,21 +18,32 @@ source=(
     "$pkgname-$pkgver::https://github.com/rvaiya/keyd/archive/refs/tags/v$pkgver.tar.gz"
     keyd.sysusers
     0001-daemon-clear-active_kbd-on-reload.patch
-    0002-fix-memory-safety-bugs-and-daemon-aborts.patch
+    0002-config-bound-config-files-and-bind.patch
+    0003-ipc-socket-clients-cannot-stall-or-end-the-daemon.patch
+    0004-keyboard-full-queues-and-tables.patch
+    0005-devices-input-devices-cannot-crash-the-daemon.patch
+    0006-evloop-timestamps-in-long.patch
+    0007-allocations-and-helpers.patch
 )
 sha256sums=('697089681915b89d9e98caf93d870dbd4abce768af8a647d54650a6a90744e26'
             'b3fa546c31f61be824a84a33af5c723692e2cedd4e5f87ff655e90f33227395d'
             '65bd164f038728ef2e242c5761dcafce922e1a6419b44e1017136fca5df66be3'
-            '689d75db910590cdace833bd9902694bace363b0d551634eae1f68c3c6183a5b')
+            'a245f0ffc4dedcc22b74338f8544e9a3fda15e1ad50e0a988281d1d8539a6d3c'
+            '61acb7d0bccb3ff182117643dbd06141928ec67849673305f6d14a9dca9681ef'
+            '07ba68eb2128473ce66baad906cfed0580d7223199152157e28e6d056256ee1e'
+            '05d4651dff472f3de6bd4fbbf89617fd2b1515bfb90f105d4ce9d8bcedf79b1f'
+            'a1bbc772a1d413f4d813d6fb357dede9838d9eb62146733201f92da56b25445b'
+            '5ac02deb27edf146ff28dc0c574dec42a47f0fc7da296aa1f01369aaa21cb361')
 
 prepare() {
     cd "$pkgname-$pkgver"
-    # `keyd reload` left a pointer to a freed keyboard and segfaulted on the next key timeout
-    # (rvaiya/keyd#1320, the fix is rvaiya/keyd#1319)
-    patch -Np1 -i ../0001-daemon-clear-active_kbd-on-reload.patch
-    # Out-of-bounds writes, asserts that abort the daemon, hangs and exits on socket clients, a division by zero
-    # on input devices, int timestamps that overflow after 24.8 days: the list is in the patch
-    patch -Np1 -i ../0002-fix-memory-safety-bugs-and-daemon-aborts.patch
+    # 0001 is upstream's fix for the segfault after `keyd reload` (rvaiya/keyd#1319); the rest fix every
+    # memory-safety bug, undefined behaviour and daemon abort found in 2.6.0. README.md lists them, test/ shows each
+    # one failing before and passing after.
+    local p
+    for p in ../0*.patch; do
+        patch -Np1 -i "$p"
+    done
 }
 
 build() {

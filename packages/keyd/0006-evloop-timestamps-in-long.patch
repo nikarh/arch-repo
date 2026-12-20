@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nikolay Arhipov <n@arhipov.net>
+Date: Sun, 20 Dec 2026 19:03:27 +0200
+Subject: [PATCH] evloop: millisecond timestamps in long
+
+K28 Event timestamps are CLOCK_MONOTONIC in milliseconds, which passes 2^31
+    after 24.8 days of uptime (not counting suspend). They were stored in
+    int: the subtractions overflowed (undefined behaviour) and timeouts
+    compared across the wrap, so pending keys resolved wrongly. They are now
+    long throughout, as keyboard.c already used them.
+---
+ src/daemon.c   | 11 ++++++-----
+ src/evloop.c   |  4 ++--
+ src/keyboard.c |  2 +-
+ src/keyboard.h |  2 +-
+ src/keyd.h     |  2 +-
+ 5 files changed, 11 insertions(+), 10 deletions(-)
+
+diff --git a/src/daemon.c b/src/daemon.c
+index e8d2689..eb12479 100644
+--- a/src/daemon.c
++++ b/src/daemon.c
+@@ -498,7 +498,7 @@ static void handle_client(int con)
+ 	}
+ }
+ 
+-static long process_keypress(struct keyboard *kbd, uint8_t code, int timestamp)
++static long process_keypress(struct keyboard *kbd, uint8_t code, long timestamp)
+ {
+ 	struct key_event kev = {
+ 		.code = code,
+@@ -514,14 +514,15 @@ static long process_keypress(struct keyboard *kbd, uint8_t code, int timestamp)
+ 
+ static int event_handler(struct event *ev)
+ {
+-	static int last_time = 0;
++	static long last_time = 0;
+ 	static int timeout = 0;
+ 	struct key_event kev = {0};
+ 
+-	timeout -= ev->timestamp - last_time;
+-	last_time = ev->timestamp;
++	long elapsed = ev->timestamp - last_time;
+ 
+-	timeout = timeout < 0 ? 0 : timeout;
++	last_time = ev->timestamp;
++	/* In long: the first event's elapsed time is the whole uptime, which does not fit in an int. */
++	timeout = elapsed >= timeout ? 0 : timeout - elapsed;
+ 
+ 	switch (ev->type) {
+ 	case EV_TIMEOUT:
+diff --git a/src/evloop.c b/src/evloop.c
+index 5d5a5ce..414aa03 100644
+--- a/src/evloop.c
++++ b/src/evloop.c
+@@ -57,8 +57,8 @@ int evloop(int (*event_handler) (struct event *ev))
+ 	while (1) {
+ 		int removed = 0;
+ 
+-		int start_time;
+-		int elapsed;
++		long start_time;
++		long elapsed;
+ 
+ 		pfds[0].fd = monfd;
+ 		pfds[0].events = POLLIN;
+diff --git a/src/keyboard.c b/src/keyboard.c
+index fad47ad..635444b 100644
+--- a/src/keyboard.c
++++ b/src/keyboard.c
+@@ -1271,7 +1271,7 @@ long kbd_process_events(struct keyboard *kbd, const struct key_event *events, si
+ {
+ 	size_t i = 0;
+ 	int timeout = 0;
+-	int timeout_ts = 0;
++	long timeout_ts = 0;
+ 
+ 	while (i != n) {
+ 		const struct key_event *ev = &events[i];
+diff --git a/src/keyboard.h b/src/keyboard.h
+index ed1b200..edb2790 100644
+--- a/src/keyboard.h
++++ b/src/keyboard.h
+@@ -27,7 +27,7 @@ struct cache_entry {
+ struct key_event {
+ 	uint8_t code;
+ 	uint8_t pressed;
+-	int timestamp;
++	long timestamp;
+ };
+ 
+ struct output {
+diff --git a/src/keyd.h b/src/keyd.h
+index 6890dd5..570fb19 100644
+--- a/src/keyd.h
++++ b/src/keyd.h
+@@ -68,7 +68,7 @@ struct event {
+ 	enum event_type type;
+ 	struct device *dev;
+ 	struct device_event *devev;
+-	int timestamp;
++	long timestamp;
+ 	int fd;
+ };
+ 
