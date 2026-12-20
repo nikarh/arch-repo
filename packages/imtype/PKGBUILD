@@ -1,0 +1,25 @@
+# Maintainer: Nikolay Arhipov <n at arhipov dot net>
+pkgname=imtype
+pkgver=0.1.1
+pkgrel=1
+pkgdesc="Types text into the focused Wayland window, through an input method where the field takes one and a virtual keyboard where it doesn't"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nikarh/imtype"
+license=('MIT OR Apache-2.0')
+depends=('glibc')
+
+_source() {
+	echo "imtype-${pkgver}-$1.tar.gz::https://github.com/nikarh/imtype/releases/download/v${pkgver}/imtype-$1-linux-gnu.tar.gz"
+}
+
+source_x86_64=("$(_source x86_64)")
+source_aarch64=("$(_source aarch64)")
+
+# From the release's SHA256SUMS, checked against its signature (docs/signing-key.asc in the repository)
+sha256sums_x86_64=('f2c4b2ac6f48b6e3faf85d4bc9a44303157b5f11383999d69b5618cf650ae3f8')
+sha256sums_aarch64=('896ddeb267032564b0e4d8b857395f9991aff78446e1aa0ea2fcf2c0297392fd')
+
+package() {
+	install -Dm755 "${srcdir}/imtype" "${pkgdir}/usr/bin/imtype"
+	install -Dm644 "${srcdir}/LICENSE-MIT" "${srcdir}/LICENSE-APACHE" -t "${pkgdir}/usr/share/licenses/${pkgname}/"
+}

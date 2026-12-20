@@ -32,6 +32,7 @@ herdr-app = {}
 herdr-core = {}
 herdr-preview = { prune = true }
 hyprlock-nikarh-git = { prune = true }
+imtype = {}
 it87-dkms-git = { prune = true }
 joystickwake = {}
 kvantum-theme-dracula-git = { prune = true }
