@@ -1,0 +1,14 @@
+version: 2
+# An update is proposed once its release is a week old: a bad release is usually found and pulled by then. nikarh's
+# own actions and reusable workflows (gh-pacman-repo) are proposed at once.
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]
+    cooldown:
+      default-days: 7
+      exclude: ["nikarh/*"]

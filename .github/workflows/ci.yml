@@ -12,7 +12,10 @@ permissions:
 jobs:
   validate:
     name: Validate
-    uses: nikarh/gh-pacman-repo/.github/workflows/validate.yml@v1
+    uses: nikarh/gh-pacman-repo/.github/workflows/validate.yml@702b7cad1c2e2d68706b41ac2c137688a4def972 # v1.1.0
+    with:
+      # tool-ref: the archrepo CLI the workflow runs, the same commit as uses: (Dependabot moves only uses:)
+      tool-ref: 702b7cad1c2e2d68706b41ac2c137688a4def972 # v1.1.0
 
   c-check:
     name: C checks
@@ -24,7 +27,7 @@ jobs:
         run: pacman -Syu --noconfirm --needed clang cppcheck pkgconf systemd-libs dbus pipewire libpulse libx11 libxi
 
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

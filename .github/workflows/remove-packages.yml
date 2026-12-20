@@ -12,7 +12,9 @@ permissions:
 
 jobs:
   remove:
-    uses: nikarh/gh-pacman-repo/.github/workflows/remove.yml@v1
+    uses: nikarh/gh-pacman-repo/.github/workflows/remove.yml@702b7cad1c2e2d68706b41ac2c137688a4def972 # v1.1.0
     with:
+      # tool-ref: the archrepo CLI the workflow runs, the same commit as uses: (Dependabot moves only uses:)
+      tool-ref: 702b7cad1c2e2d68706b41ac2c137688a4def972 # v1.1.0
       packages: ${{ inputs.package_names }}
     secrets: inherit
