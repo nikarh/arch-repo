@@ -4,7 +4,7 @@
 # Needs makepkg, updpkgsums and vercmp (pacman, pacman-contrib), curl and jq.
 set -euo pipefail
 
-all=(herdr herdr-app herdr-core herdr-preview orca-ide paseo paseo-gpui slack-desktop)
+all=(herdr herdr-app herdr-core herdr-preview orca-ide paseo paseo-gpui paseo-nightly slack-desktop)
 
 cd "$(dirname "$0")/../packages"
 
@@ -15,6 +15,13 @@ github() {
 	local url
 	url=$(fetch -o /dev/null -w '%{url_effective}' "https://github.com/$1/releases/latest")
 	echo "${url##*/v}"
+}
+
+# The newest release that has an asset starting with $2 and ending with $3, whatever its tag
+nightly() {
+	fetch "https://api.github.com/repos/$1/releases?per_page=30" |
+		jq -r --arg p "$2" --arg s "${3-}" '[.[] | select(any(.assets[]; (.name | startswith($p)) and (.name | endswith($s))))
+			| select(.tag_name | test("-nightly\\."))][0].tag_name | ltrimstr("v") | sub("-nightly\\."; ".")'
 }
 
 latest() {
@@ -29,12 +36,9 @@ latest() {
 			;;
 		orca-ide) github stablyai/orca ;;
 		paseo) github getpaseo/paseo ;;
-		# The newest nightly that has the GPUI tarball: 0.22.2-nightly.20261220.2 becomes 0.22.2.20261220.2
-		paseo-gpui)
-			fetch 'https://api.github.com/repos/getpaseo/paseo/releases?per_page=30' |
-				jq -r '[.[] | select(any(.assets[]; .name | startswith("Paseo-GPUI-NATIVE-EXPERIMENTAL-Linux-x64-")))][0].tag_name
-					| ltrimstr("v") | sub("-nightly\\."; ".")'
-			;;
+		# The newest nightly that has the file: 0.22.2-nightly.20261220.2 becomes 0.22.2.20261220.2
+		paseo-gpui) nightly getpaseo/paseo Paseo-GPUI-NATIVE-EXPERIMENTAL-Linux-x64- ;;
+		paseo-nightly) nightly getpaseo/paseo Paseo- '-amd64.deb' ;;
 		slack-desktop) fetch 'https://slack.com/api/desktop.latestRelease?platform=linux&arch=x64&variant=deb' | jq -r .version ;;
 		*) echo "$1: no known upstream" >&2; return 1 ;;
 	esac

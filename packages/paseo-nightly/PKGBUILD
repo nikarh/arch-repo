@@ -1,0 +1,67 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=paseo-nightly
+# The release it comes after, then the day and the number of the nightly: v0.22.2-nightly.20261220.2
+pkgver=0.22.2.20261220.2
+pkgrel=1
+pkgdesc="Desktop app, daemon and CLI for running coding agents in parallel, nightly builds (bundled Electron)"
+arch=('x86_64')
+url="https://github.com/getpaseo/paseo"
+license=('Apache-2.0')
+depends=('alsa-lib'
+         'at-spi2-core'
+         'cairo'
+         'dbus'
+         'expat'
+         'glib2'
+         'glibc'
+         'gtk3'
+         'hicolor-icon-theme'
+         'libcups'
+         'libgcc'
+         'libnotify'
+         'libsecret'
+         'libstdc++'
+         'libx11'
+         'libxcb'
+         'libxcomposite'
+         'libxdamage'
+         'libxext'
+         'libxfixes'
+         'libxkbcommon'
+         'libxrandr'
+         'mesa'
+         'nspr'
+         'nss'
+         'pango'
+         'systemd-libs'
+         'xdg-utils')
+optdepends=('git: repositories and worktrees'
+            'org.freedesktop.secrets: credential storage')
+provides=("paseo=${pkgver%.*.*}")
+conflicts=('paseo' 'paseo-bin')
+options=('!strip' '!debug')
+
+# Upstream's .deb, this repo builds no JavaScript. /opt/Paseo stays, AppArmor profiles go by path.
+_tag="v${pkgver%.*.*}-nightly.${pkgver#"${pkgver%.*.*}".}"
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/getpaseo/paseo/${_tag}/LICENSE")
+source_x86_64=("paseo-nightly-${pkgver}-x86_64.deb::${url}/releases/download/${_tag}/Paseo-${_tag#v}-amd64.deb")
+noextract=("paseo-nightly-${pkgver}-x86_64.deb")
+
+sha256sums=('79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3')
+sha256sums_x86_64=('4fcfc26d4cc1cbd7449df1089b5fcf09242ed9ee9363f0e81de3e2137c2a96fd')
+
+package() {
+	bsdtar -xOf "paseo-nightly-${pkgver}-x86_64.deb" 'data.tar.*' | bsdtar -xf - --no-same-owner -C "${pkgdir}"
+
+	# What the .deb's postinst does, and the CLI, which the app would put in ~/.local/bin
+	chmod 4755 "${pkgdir}/opt/Paseo/chrome-sandbox"
+	install -d "${pkgdir}/usr/bin"
+	ln -s /opt/Paseo/Paseo "${pkgdir}/usr/bin/Paseo"
+	ln -s /opt/Paseo/resources/bin/paseo "${pkgdir}/usr/bin/paseo"
+
+	# Says that the app came from a .deb. Without it the app leaves updates to pacman.
+	rm "${pkgdir}/opt/Paseo/resources/package-type"
+
+	rm -r "${pkgdir}/usr/share/doc"
+	install -Dm644 "LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
