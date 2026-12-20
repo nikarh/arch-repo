@@ -1,0 +1,507 @@
+From 911709c511af1eea1c2a78f24eb96eba4e4b6e31 Mon Sep 17 00:00:00 2001
+From: Nikolay Arhipov <n@arhipov.net>
+Date: Sun, 20 Dec 2026 18:37:23 +0200
+Subject: [PATCH] Fix memory-safety bugs, undefined behaviour and daemon
+ aborts
+
+Each of these can crash, hang or corrupt the memory of the root daemon, from a
+config file, a client of the keyd socket (group keyd), or input devices:
+
+- config: a composite layer of more than 8 layers ([a+b+c+d+e+f+g+h+i])
+  overflowed constituents[8]; the bound checked a counter that was never
+  incremented.
+- config: a section named [] or [:] passed NULL to strcpy.
+- config: a function with more than 5 arguments (keyd bind 'a = swap(a,b,c,d,e,f)')
+  aborted on an assert, or overflowed args[5] without asserts.
+- config: a config path containing % was used as a format string in warnings.
+- ini: a section name of 256 characters or more was left unterminated.
+- log: colorize() wrote one byte past its buffer for messages of 1024 bytes.
+- string: a truncated or invalid UTF-8 sequence (keyd input $'\xe2') aborted,
+  or read past the terminating NUL; it now reads as U+FFFD.
+- keyboard: the pending overload queue and the chord queue (32 events) aborted
+  or were written past their end when filled, e.g. by mouse wheel notches while
+  an overload or chord is held; a full queue now resolves the key.
+- keyboard: holding a fourth chord while three are active aborted; its keys are
+  now replayed unchorded.
+- daemon: a client that sent a partial message and hung up made the daemon spin
+  forever, and one that closed before reading the reply made it exit on EPIPE.
+  Messages are read with a 1 s timeout and replies are sent with MSG_NOSIGNAL.
+- device: an absolute axis whose minimum equals its maximum divided by zero,
+  and large axis values overflowed int.
+- device: more than 64 input devices aborted on an assert, or overflowed the
+  device table; the extra devices are now ignored with a warning.
+- device: setting an LED on a device that had just gone away exited the daemon
+  (write: No such device, rvaiya/keyd#1317).
+- device: the file descriptor of a removed device was never closed.
+- evloop, daemon, keyboard: event timestamps are milliseconds since boot and
+  were stored in int, which overflows after 24.8 days of uptime.
+- vkbd/uinput: the vkbd struct was allocated with the size of a pointer.
+---
+ src/config.c      | 19 ++++++++++++++-----
+ src/daemon.c      | 43 ++++++++++++++++++++++++++++++++++---------
+ src/device.c      | 24 ++++++++++++++++++++----
+ src/evloop.c      | 11 ++++++++---
+ src/ini.c         |  2 +-
+ src/keyboard.c    | 28 ++++++++++++++++++++--------
+ src/keyboard.h    |  2 +-
+ src/keyd.h        |  2 +-
+ src/log.c         |  2 +-
+ src/string.c      | 25 ++++++++++++++-----------
+ src/vkbd/uinput.c |  2 +-
+ 11 files changed, 115 insertions(+), 45 deletions(-)
+
+diff --git a/src/config.c b/src/config.c
+index 3557fb0..8ee9657 100644
+--- a/src/config.c
++++ b/src/config.c
+@@ -51,9 +51,11 @@ static void config_warn(const char *fmt, ...)
+ 	char buf[1024];
+ 
+ 	if (current_file)
+-		snprintf(buf, sizeof buf, "\ty{WARNING:} b{%s}:r{%zd}: %s\n", current_file, current_line + 1, fmt);
++		_keyd_log(0, "\ty{WARNING:} b{%s}:r{%zu}: ", current_file, current_line + 1);
+ 	else
+-		snprintf(buf, sizeof buf, "\ty{WARNING:} %s\n", fmt);
++		_keyd_log(0, "\ty{WARNING:} ");
++
++	snprintf(buf, sizeof buf, "%s\n", fmt);
+ 
+ 	nr_warnings++;
+ 	va_start(ap, fmt);
+@@ -393,7 +395,6 @@ static int new_layer(char *s, const struct config *config, struct layer *layer)
+ 
+ 	if (strchr(name, '+')) {
+ 		char *layername;
+-		int n = 0;
+ 
+ 		layer->type = LT_COMPOSITE;
+ 		layer->nr_constituents = 0;
+@@ -411,7 +412,7 @@ static int new_layer(char *s, const struct config *config, struct layer *layer)
+ 				return -1;
+ 			}
+ 
+-			if (n >= ARRAY_SIZE(layer->constituents)) {
++			if (layer->nr_constituents >= ARRAY_SIZE(layer->constituents)) {
+ 				err("max composite layers (%d) exceeded", ARRAY_SIZE(layer->constituents));
+ 				return -1;
+ 			}
+@@ -456,6 +457,11 @@ static int config_add_layer(struct config *config, const char *s)
+ 	strcpy(buf, s);
+ 	name = strtok(buf, ":");
+ 
++	if (!name) {
++		err("invalid section name \"%s\"", s);
++		return -1;
++	}
++
+ 	if (config_get_layer_index(config, name) != -1)
+ 			return 1;
+ 
+@@ -531,7 +537,8 @@ exit:
+ 			return -1;
+ 
+ 		if (arg != c) {
+-			assert(*nargs < 5);
++			if (*nargs >= 5)
++				return -1;
+ 			args[(*nargs)++] = arg;
+ 		}
+ 
+@@ -958,6 +965,8 @@ static int do_parse(struct config *config, char *content, const struct srcmap *s
+ 			continue;
+ 
+ 		layername = strtok(section->name, ":");
++		if (!layername)
++			continue;
+ 
+ 		for (j = 0; j < section->nr_entries;j++) {
+ 			char entry[MAX_EXP_LEN];
+diff --git a/src/daemon.c b/src/daemon.c
+index 0f4a8b5..b3b6bcb 100644
+--- a/src/daemon.c
++++ b/src/daemon.c
+@@ -92,7 +92,7 @@ static void add_listener(int con)
+ 
+ 	if (nr_listeners == ARRAY_SIZE(listeners)) {
+ 		char s[] = "Max listeners exceeded\n";
+-		xwrite(con, &s, sizeof s);
++		send(con, s, sizeof s, MSG_NOSIGNAL);
+ 
+ 		close(con);
+ 		return;
+@@ -313,7 +313,7 @@ static void send_success(int con)
+ 	msg.type = IPC_SUCCESS;;
+ 	msg.sz = 0;
+ 
+-	xwrite(con, &msg, sizeof msg);
++	send(con, &msg, sizeof msg, MSG_NOSIGNAL);
+ 	close(con);
+ }
+ 
+@@ -327,7 +327,7 @@ static void send_fail(int con, const char *fmt, ...)
+ 	msg.type = IPC_FAIL;
+ 	msg.sz = vsnprintf(msg.data, sizeof(msg.data), fmt, args);
+ 
+-	xwrite(con, &msg, sizeof msg);
++	send(con, &msg, sizeof msg, MSG_NOSIGNAL);
+ 	close(con);
+ 
+ 	va_end(args);
+@@ -398,11 +398,35 @@ static int input(char *buf, size_t sz, uint32_t timeout)
+ 	return 0;
+ }
+ 
++/* A client must not be able to stall or kill the daemon. */
++static int read_message(int con, struct ipc_message *msg)
++{
++	struct timeval tv = { .tv_sec = 1 };
++	size_t nrd = 0;
++
++	setsockopt(con, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
++	setsockopt(con, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
++
++	while (nrd < sizeof *msg) {
++		ssize_t n = read(con, (char *)msg + nrd, sizeof *msg - nrd);
++
++		if (n <= 0)
++			return -1;
++
++		nrd += n;
++	}
++
++	return 0;
++}
++
+ static void handle_client(int con)
+ {
+ 	struct ipc_message msg;
+ 
+-	xread(con, &msg, sizeof msg);
++	if (read_message(con, &msg)) {
++		close(con);
++		return;
++	}
+ 
+ 	if (msg.sz >= sizeof(msg.data)) {
+ 		send_fail(con, "maximum message size exceeded");
+@@ -474,7 +498,7 @@ static void handle_client(int con)
+ 	}
+ }
+ 
+-static long process_keypress(struct keyboard *kbd, uint8_t code, int timestamp)
++static long process_keypress(struct keyboard *kbd, uint8_t code, long timestamp)
+ {
+ 	struct key_event kev = {
+ 		.code = code,
+@@ -490,14 +514,15 @@ static long process_keypress(struct keyboard *kbd, uint8_t code, int timestamp)
+ 
+ static int event_handler(struct event *ev)
+ {
+-	static int last_time = 0;
++	static long last_time = 0;
+ 	static int timeout = 0;
+ 	struct key_event kev = {0};
+ 
+-	timeout -= ev->timestamp - last_time;
+-	last_time = ev->timestamp;
++	long elapsed = ev->timestamp - last_time;
+ 
+-	timeout = timeout < 0 ? 0 : timeout;
++	last_time = ev->timestamp;
++	/* In long: the first event's elapsed time is the whole uptime, which does not fit in an int. */
++	timeout = elapsed >= timeout ? 0 : timeout - elapsed;
+ 
+ 	switch (ev->type) {
+ 	case EV_TIMEOUT:
+diff --git a/src/device.c b/src/device.c
+index 540e5fb..aa5940c 100644
+--- a/src/device.c
++++ b/src/device.c
+@@ -255,7 +255,11 @@ int device_scan(struct device devices[MAX_DEVICES])
+ 
+ 	while((ent = readdir(dh))) {
+ 		if (ent->d_type != DT_DIR && !strncmp(ent->d_name, "event", 5)) {
+-			assert(n < MAX_DEVICES);
++			if (n >= MAX_DEVICES) {
++				keyd_log("y{WARNING:} more than %d input devices, ignoring %s\n", MAX_DEVICES, ent->d_name);
++				continue;
++			}
++
+ 			struct device_worker *w = &workers[n++];
+ 
+ 			snprintf(w->path, sizeof(w->path), "/dev/input/%s", ent->d_name);
+@@ -421,6 +425,7 @@ struct device_event *device_read_event(struct device *dev)
+ 		if (errno == EAGAIN) {
+ 			return NULL;
+ 		} else {
++			close(dev->fd);
+ 			dev->fd = -1;
+ 			devev.type = DEV_REMOVED;
+ 			return &devev;
+@@ -483,14 +488,20 @@ struct device_event *device_read_event(struct device *dev)
+ 	case EV_ABS:
+ 		switch (ev.code) {
+ 		case ABS_X:
++			if (dev->_maxx == dev->_minx)
++				return NULL;
++
+ 			devev.type = DEV_MOUSE_MOVE_ABS;
+-			devev.x = (ev.value * 1024) / (dev->_maxx - dev->_minx);
++			devev.x = (int64_t)ev.value * 1024 / (dev->_maxx - dev->_minx);
+ 			devev.y = 0;
+ 
+ 			break;
+ 		case ABS_Y:
++			if (dev->_maxy == dev->_miny)
++				return NULL;
++
+ 			devev.type = DEV_MOUSE_MOVE_ABS;
+-			devev.y = (ev.value * 1024) / (dev->_maxy - dev->_miny);
++			devev.y = (int64_t)ev.value * 1024 / (dev->_maxy - dev->_miny);
+ 			devev.x = 0;
+ 
+ 			break;
+@@ -639,5 +650,10 @@ void device_set_led(const struct device *dev, int led, int state)
+ 		.value = state
+ 	};
+ 
+-	xwrite(dev->fd, &ev, sizeof ev);
++	if (dev->fd < 0)
++		return;
++
++	/* The device may be gone (ENODEV) before its removal is seen. */
++	if (write(dev->fd, &ev, sizeof ev) != sizeof ev)
++		dbg("could not set LED on %s: %s", dev->name, strerror(errno));
+ }
+diff --git a/src/evloop.c b/src/evloop.c
+index dc175dd..414aa03 100644
+--- a/src/evloop.c
++++ b/src/evloop.c
+@@ -57,8 +57,8 @@ int evloop(int (*event_handler) (struct event *ev))
+ 	while (1) {
+ 		int removed = 0;
+ 
+-		int start_time;
+-		int elapsed;
++		long start_time;
++		long elapsed;
+ 
+ 		pfds[0].fd = monfd;
+ 		pfds[0].events = POLLIN;
+@@ -133,7 +133,12 @@ int evloop(int (*event_handler) (struct event *ev))
+ 			struct device dev;
+ 
+ 			while (devmon_read_device(monfd, &dev) == 0) {
+-				assert(device_table_sz < MAX_DEVICES);
++				if (device_table_sz >= MAX_DEVICES) {
++					keyd_log("y{WARNING:} more than %d input devices, ignoring %s\n", MAX_DEVICES, dev.path);
++					close(dev.fd);
++					continue;
++				}
++
+ 				device_table[device_table_sz++] = dev;
+ 
+ 				ev.type = EV_DEV_ADD;
+diff --git a/src/ini.c b/src/ini.c
+index 6029293..cb75154 100644
+--- a/src/ini.c
++++ b/src/ini.c
+@@ -113,7 +113,7 @@ struct ini *ini_parse_string(char *s, const char *default_section_name)
+ 
+ 				line[len-1] = 0;
+ 
+-				strncpy(section->name, line+1, sizeof(section->name));
++				snprintf(section->name, sizeof(section->name), "%s", line+1);
+ 				section->nr_entries = 0;
+ 				section->lnum = ln;
+ 
+diff --git a/src/keyboard.c b/src/keyboard.c
+index 97797c3..7f362e4 100644
+--- a/src/keyboard.c
++++ b/src/keyboard.c
+@@ -913,10 +913,11 @@ static int resolve_chord(struct keyboard *kbd)
+ 			}
+ 		}
+ 
+-		assert(code);
+-
+-		queue_offset = chord->sz;
+-		process_event(kbd, code, 1, kbd->chord.last_code_time);
++		/* All chord slots busy: replay the keys unchorded. */
++		if (code) {
++			queue_offset = chord->sz;
++			process_event(kbd, code, 1, kbd->chord.last_code_time);
++		}
+ 	}
+ 
+ 
+@@ -1023,6 +1024,11 @@ static int handle_chord(struct keyboard *kbd,
+ 			return 0;
+ 		}
+ 
++		if (kbd->chord.queue_sz == ARRAY_SIZE(kbd->chord.queue)) {
++			abort_chord(kbd);
++			return 0;
++		}
++
+ 		enqueue_chord_event(kbd, code, pressed, time);
+ 
+ 		if (!pressed)
+@@ -1058,6 +1064,11 @@ static int handle_chord(struct keyboard *kbd,
+ 			return 0;
+ 		}
+ 
++		if (kbd->chord.queue_sz == ARRAY_SIZE(kbd->chord.queue)) {
++			resolve_chord(kbd);
++			return 0;
++		}
++
+ 		enqueue_chord_event(kbd, code, pressed, time);
+ 
+ 		if (!pressed) {
+@@ -1107,6 +1118,7 @@ int handle_pending_timeout(struct keyboard *kbd, uint8_t event_code, int pressed
+ int handle_pending_overload(struct keyboard *kbd, uint8_t code, int pressed, long time)
+ {
+ 	struct descriptor action;
++	int full = 0;
+ 
+ 	if (!kbd->pending_overload.code)
+ 		return 0;
+@@ -1114,8 +1126,6 @@ int handle_pending_overload(struct keyboard *kbd, uint8_t code, int pressed, lon
+ 	if (code) {
+ 		struct key_event *ev;
+ 
+-		assert(kbd->pending_overload.queue_sz < ARRAY_SIZE(kbd->pending_overload.queue));
+-
+ 		if (!pressed) {
+ 			size_t i;
+ 			int found = 0;
+@@ -1135,10 +1145,12 @@ int handle_pending_overload(struct keyboard *kbd, uint8_t code, int pressed, lon
+ 		ev->timestamp = time;
+ 
+ 		kbd->pending_overload.queue_sz++;
++		full = kbd->pending_overload.queue_sz == ARRAY_SIZE(kbd->pending_overload.queue);
+ 	}
+ 
+ 
+-	if (time >= kbd->pending_overload.expiration)
++	/* A full queue resolves the key as held, like an expired timeout. */
++	if (full || time >= kbd->pending_overload.expiration)
+ 		action = kbd->pending_overload.action2;
+ 	else if (code == kbd->pending_overload.code)
+ 		action = kbd->pending_overload.action1;
+@@ -1255,7 +1267,7 @@ long kbd_process_events(struct keyboard *kbd, const struct key_event *events, si
+ {
+ 	size_t i = 0;
+ 	int timeout = 0;
+-	int timeout_ts = 0;
++	long timeout_ts = 0;
+ 
+ 	while (i != n) {
+ 		const struct key_event *ev = &events[i];
+diff --git a/src/keyboard.h b/src/keyboard.h
+index ed1b200..edb2790 100644
+--- a/src/keyboard.h
++++ b/src/keyboard.h
+@@ -27,7 +27,7 @@ struct cache_entry {
+ struct key_event {
+ 	uint8_t code;
+ 	uint8_t pressed;
+-	int timestamp;
++	long timestamp;
+ };
+ 
+ struct output {
+diff --git a/src/keyd.h b/src/keyd.h
+index 6890dd5..570fb19 100644
+--- a/src/keyd.h
++++ b/src/keyd.h
+@@ -68,7 +68,7 @@ struct event {
+ 	enum event_type type;
+ 	struct device *dev;
+ 	struct device_event *devev;
+-	int timestamp;
++	long timestamp;
+ 	int fd;
+ };
+ 
+diff --git a/src/log.c b/src/log.c
+index 2082b97..2b14258 100644
+--- a/src/log.c
++++ b/src/log.c
+@@ -22,7 +22,7 @@ static const char *colorize(const char *s)
+ 	size_t n  = 0;
+ 	int inside_escape = 0;
+ 
+-	for (i = 0; s[i] != 0 && n < sizeof(buf); i++) {
++	for (i = 0; s[i] != 0 && n < sizeof(buf) - 1; i++) {
+ 		if (s[i+1] == '{') {
+ 			int escape_num = 0;
+ 
+diff --git a/src/string.c b/src/string.c
+index dfcdc60..92835e2 100644
+--- a/src/string.c
++++ b/src/string.c
+@@ -7,6 +7,12 @@
+ 
+ #include "string.h"
+ 
++static int is_cont(unsigned char c)
++{
++	return (c & 0xC0) == 0x80;
++}
++
++/* Invalid or truncated sequences consume one byte and yield U+FFFD. */
+ int utf8_read_char(const char *_s, uint32_t *code)
+ {
+ 	const unsigned char *s = (const unsigned char*)_s;
+@@ -14,25 +20,22 @@ int utf8_read_char(const char *_s, uint32_t *code)
+ 	if (!s[0])
+ 		return 0;
+ 
+-	if (s[0] >= 0xF0) {
+-		assert(s[1]);
+-		assert(s[2]);
+-		assert(s[3]);
++	if (s[0] >= 0xF0 && is_cont(s[1]) && is_cont(s[2]) && is_cont(s[3])) {
+ 		*code = (s[0] & 0x07) << 18 | (s[1] & 0x3F) << 12 | (s[2] & 0x3F) << 6 | (s[3] & 0x3F);
+ 		return 4;
+-	} else if (s[0] >= 0xE0) {
+-		assert(s[1]);
+-		assert(s[2]);
++	} else if (s[0] >= 0xE0 && s[0] < 0xF0 && is_cont(s[1]) && is_cont(s[2])) {
+ 		*code = (s[0] & 0x0F) << 12 | (s[1] & 0x3F) << 6 | (s[2] & 0x3F);
+ 		return 3;
+-	} else if (s[0] >= 0xC0) {
+-		assert(s[1]);
++	} else if (s[0] >= 0xC0 && s[0] < 0xE0 && is_cont(s[1])) {
+ 		*code = (s[0] & 0x1F) << 6 | (s[1] & 0x3F);
+ 		return 2;
+-	} else {
+-		*code = s[0] & 0x7F;
++	} else if (s[0] < 0x80) {
++		*code = s[0];
+ 		return 1;
+ 	}
++
++	*code = 0xFFFD;
++	return 1;
+ }
+ 
+ int utf8_strlen(const char *s)
+diff --git a/src/vkbd/uinput.c b/src/vkbd/uinput.c
+index 785efa2..be9f76a 100644
+--- a/src/vkbd/uinput.c
++++ b/src/vkbd/uinput.c
+@@ -229,7 +229,7 @@ struct vkbd *vkbd_init(const char *name)
+ {
+ 	pthread_t tid;
+ 
+-	struct vkbd *vkbd = calloc(1, sizeof vkbd);
++	struct vkbd *vkbd = calloc(1, sizeof *vkbd);
+ 	vkbd->fd = create_virtual_keyboard(name);
+ 	vkbd->pfd = create_virtual_pointer("keyd virtual pointer");
+ 
+-- 
+2.56.1
+

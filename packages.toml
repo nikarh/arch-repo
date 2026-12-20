@@ -35,6 +35,7 @@ hyprlock-nikarh-git = { prune = true }
 imtype = {}
 it87-dkms-git = { prune = true }
 joystickwake = {}
+keyd = {}
 kvantum-theme-dracula-git = { prune = true }
 latvia-eid-middleware = {}
 libfprint-nikarh-git = { prune = true }

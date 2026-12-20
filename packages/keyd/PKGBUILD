@@ -1,0 +1,63 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+# Based on the Arch Linux extra package by Brett Cornwall <ainola@archlinux.org> and Robin Candau <antiz@archlinux.org>
+# Contributor: eNV25
+
+pkgname=keyd
+pkgver=2.6.0
+# Above extra's 2.6.0-5, so this build stays installed
+pkgrel=6
+pkgdesc="A key remapping daemon for linux"
+arch=(x86_64)
+url="https://github.com/rvaiya/keyd"
+license=('MIT')
+optdepends=(
+    "python: Required for use with keyd-application-mapper utility"
+    "perl: For using the optional dump-xkb-config script"
+)
+source=(
+    "$pkgname-$pkgver::https://github.com/rvaiya/keyd/archive/refs/tags/v$pkgver.tar.gz"
+    keyd.sysusers
+    0001-daemon-clear-active_kbd-on-reload.patch
+    0002-fix-memory-safety-bugs-and-daemon-aborts.patch
+)
+sha256sums=('697089681915b89d9e98caf93d870dbd4abce768af8a647d54650a6a90744e26'
+            'b3fa546c31f61be824a84a33af5c723692e2cedd4e5f87ff655e90f33227395d'
+            '65bd164f038728ef2e242c5761dcafce922e1a6419b44e1017136fca5df66be3'
+            '689d75db910590cdace833bd9902694bace363b0d551634eae1f68c3c6183a5b')
+
+prepare() {
+    cd "$pkgname-$pkgver"
+    # `keyd reload` left a pointer to a freed keyboard and segfaulted on the next key timeout
+    # (rvaiya/keyd#1320, the fix is rvaiya/keyd#1319)
+    patch -Np1 -i ../0001-daemon-clear-active_kbd-on-reload.patch
+    # Out-of-bounds writes, asserts that abort the daemon, hangs and exits on socket clients, a division by zero
+    # on input devices, int timestamps that overflow after 24.8 days: the list is in the patch
+    patch -Np1 -i ../0002-fix-memory-safety-bugs-and-daemon-aborts.patch
+}
+
+build() {
+    cd "$pkgname-$pkgver"
+    # https://gitlab.archlinux.org/archlinux/packaging/packages/keyd/-/issues/3
+    make PREFIX=/usr
+}
+
+check() {
+    cd "$pkgname-$pkgver"
+    make test-io
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    make PREFIX=/usr DESTDIR="$pkgdir/" FORCE_SYSTEMD=1 install
+
+    # Delete the test-io binary produced during check()
+    # https://gitlab.archlinux.org/archlinux/packaging/packages/keyd/-/issues/4
+    rm -fv "$pkgdir/usr/bin/test-io"
+
+    install -Dm644 ../keyd.sysusers "$pkgdir/usr/lib/sysusers.d/keyd.conf"
+    install -Dm755 scripts/dump-xkb-config -t "$pkgdir/usr/share/keyd/"
+    install -Dm755 scripts/generate_xcompose -t "$pkgdir/usr/share/keyd/"
+
+    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/keyd"
+    install -Dm644 README.md -t "$pkgdir/usr/share/doc/keyd/"
+}

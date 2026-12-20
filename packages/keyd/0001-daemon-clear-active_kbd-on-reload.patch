@@ -1,0 +1,22 @@
+From f2fdcf303c29cc306131a70ddeb7d3c30ec5af81 Mon Sep 17 00:00:00 2001
+From: Phil <halezdra@gmail.com>
+Date: Sat, 12 Sep 2026 03:24:16 +0800
+Subject: [PATCH] daemon: Clear active_kbd when free_configs() frees the
+ keyboards
+
+---
+ src/daemon.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/daemon.c b/src/daemon.c
+index cf901eb5..bd11b4d3 100644
+--- a/src/daemon.c
++++ b/src/daemon.c
+@@ -27,6 +27,7 @@ static void free_configs(void)
+ 	}
+ 
+ 	configs = NULL;
++	active_kbd = NULL;
+ }
+ 
+ static void cleanup(void)

@@ -1,0 +1,19 @@
+pkgbase = keyd
+	pkgdesc = A key remapping daemon for linux
+	pkgver = 2.6.0
+	pkgrel = 6
+	url = https://github.com/rvaiya/keyd
+	arch = x86_64
+	license = MIT
+	optdepends = python: Required for use with keyd-application-mapper utility
+	optdepends = perl: For using the optional dump-xkb-config script
+	source = keyd-2.6.0::https://github.com/rvaiya/keyd/archive/refs/tags/v2.6.0.tar.gz
+	source = keyd.sysusers
+	source = 0001-daemon-clear-active_kbd-on-reload.patch
+	source = 0002-fix-memory-safety-bugs-and-daemon-aborts.patch
+	sha256sums = 697089681915b89d9e98caf93d870dbd4abce768af8a647d54650a6a90744e26
+	sha256sums = b3fa546c31f61be824a84a33af5c723692e2cedd4e5f87ff655e90f33227395d
+	sha256sums = 65bd164f038728ef2e242c5761dcafce922e1a6419b44e1017136fca5df66be3
+	sha256sums = 689d75db910590cdace833bd9902694bace363b0d551634eae1f68c3c6183a5b
+
+pkgname = keyd
