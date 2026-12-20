@@ -1,6 +1,6 @@
 pkgbase = sway-nikarh-git
 	pkgdesc = Tiling Wayland compositor and replacement for the i3 window manager (nikarh's fork)
-	pkgver = 1.12.r4.g98b689d
+	pkgver = 1.12.r36.g8b35971
 	pkgrel = 2
 	url = https://github.com/nikarh/sway
 	install = sway.install
