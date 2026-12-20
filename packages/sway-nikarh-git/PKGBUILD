@@ -6,7 +6,7 @@
 _pkgname=sway
 pkgname=$_pkgname-nikarh-git
 pkgver=1.12.r4.g98b689d
-pkgrel=1
+pkgrel=2
 pkgdesc='Tiling Wayland compositor and replacement for the i3 window manager (nikarh'\''s fork)'
 arch=(x86_64)
 url='https://github.com/nikarh/sway'
