@@ -1,0 +1,58 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=keyd-rs
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="keyd, the key remapping daemon, reimplemented in Rust as a drop-in replacement"
+arch=(x86_64 aarch64)
+url="https://github.com/nikarh/keyd-rs"
+license=('MIT OR Apache-2.0' 'MIT')
+depends=('glibc')
+optdepends=("python: Required for use with keyd-application-mapper utility"
+            "perl: For using the optional dump-xkb-config script")
+# The same binary name, unit, group, socket and data files as keyd: one or the other.
+provides=("keyd=2.6.0")
+conflicts=('keyd')
+# keyd-rs ships only the binary; layouts, keyd.compose, keyd-application-mapper and the man pages are keyd's own,
+# from the keyd release keyd-rs is compatible with.
+_keyd=2.6.0
+source=("keyd-$_keyd.tar.gz::https://github.com/rvaiya/keyd/archive/refs/tags/v$_keyd.tar.gz"
+        keyd.sysusers)
+source_x86_64=("$pkgname-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/keyd-rs-x86_64-linux-gnu.tar.gz")
+source_aarch64=("$pkgname-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/keyd-rs-aarch64-linux-gnu.tar.gz")
+noextract=("$pkgname-$pkgver-$CARCH.tar.gz")
+# The archives' checksums are those of the release's SHA256SUMS, checked against its signature (key
+# 5A16F6F61E6EB3F246ED402ABB3BDC0E1ACA5B9C, docs/signing-key.asc in keyd-rs).
+sha256sums=('697089681915b89d9e98caf93d870dbd4abce768af8a647d54650a6a90744e26'
+            'b3fa546c31f61be824a84a33af5c723692e2cedd4e5f87ff655e90f33227395d')
+sha256sums_x86_64=('bea450fa5e14f5b77cfccddd94ecc991910ac2bf69a1bce3854c959e557b051d')
+sha256sums_aarch64=('9957ec7e614465730b61b241b42057781be72dbe6fd8182384d8049bf3b132cf')
+
+prepare() {
+    # The archive is flat: its own directory, so its README and licenses don't meet keyd's.
+    mkdir -p "$srcdir/$pkgname-$pkgver"
+    tar -xzf "$srcdir/$pkgname-$pkgver-$CARCH.tar.gz" -C "$srcdir/$pkgname-$pkgver"
+}
+
+check() {
+    # Built for this architecture, and runs (x86_64 and aarch64 builders run their own).
+    "$srcdir/$pkgname-$pkgver/keyd" --version | grep -qxF "keyd-rs $pkgver (keyd $_keyd)"
+}
+
+package() {
+    cd "$srcdir/$pkgname-$pkgver"
+    install -Dm755 keyd -t "$pkgdir/usr/bin/"
+    install -Dm644 README.md CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname/"
+    install -Dm644 LICENSE-MIT LICENSE-APACHE LICENSE-keyd -t "$pkgdir/usr/share/licenses/$pkgname/"
+
+    cd "$srcdir/keyd-$_keyd"
+    sed 's#@PREFIX@#/usr#' keyd.service.in | install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/system/keyd.service"
+    install -Dm644 ../keyd.sysusers "$pkgdir/usr/lib/sysusers.d/keyd.conf"
+    install -Dm755 scripts/keyd-application-mapper -t "$pkgdir/usr/bin/"
+    install -Dm644 layouts/* -t "$pkgdir/usr/share/keyd/layouts/"
+    install -Dm644 data/keyd.compose -t "$pkgdir/usr/share/keyd/"
+    install -Dm755 scripts/dump-xkb-config scripts/generate_xcompose -t "$pkgdir/usr/share/keyd/"
+    cp -r data/gnome-extension data/gnome-extension-45 "$pkgdir/usr/share/keyd/"
+    install -Dm644 data/keyd.1.gz data/keyd-application-mapper.1.gz -t "$pkgdir/usr/share/man/man1/"
+    install -Dm644 docs/*.md -t "$pkgdir/usr/share/doc/keyd/"
+    install -Dm644 examples/* -t "$pkgdir/usr/share/doc/keyd/examples/"
+}

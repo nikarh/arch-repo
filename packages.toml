@@ -36,6 +36,7 @@ imtype = {}
 it87-dkms-git = { prune = true }
 joystickwake = {}
 keyd = {}
+keyd-rs = { arch = ["x86_64", "aarch64"] }
 kvantum-theme-dracula-git = { prune = true }
 latvia-eid-middleware = {}
 libfprint-nikarh-git = { prune = true }

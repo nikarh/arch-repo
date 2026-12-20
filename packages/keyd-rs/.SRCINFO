@@ -1,0 +1,25 @@
+pkgbase = keyd-rs
+	pkgdesc = keyd, the key remapping daemon, reimplemented in Rust as a drop-in replacement
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/nikarh/keyd-rs
+	arch = x86_64
+	arch = aarch64
+	license = MIT OR Apache-2.0
+	license = MIT
+	depends = glibc
+	optdepends = python: Required for use with keyd-application-mapper utility
+	optdepends = perl: For using the optional dump-xkb-config script
+	provides = keyd=2.6.0
+	conflicts = keyd
+	noextract = keyd-rs-0.1.0-x86_64.tar.gz
+	source = keyd-2.6.0.tar.gz::https://github.com/rvaiya/keyd/archive/refs/tags/v2.6.0.tar.gz
+	source = keyd.sysusers
+	sha256sums = 697089681915b89d9e98caf93d870dbd4abce768af8a647d54650a6a90744e26
+	sha256sums = b3fa546c31f61be824a84a33af5c723692e2cedd4e5f87ff655e90f33227395d
+	source_x86_64 = keyd-rs-0.1.0-x86_64.tar.gz::https://github.com/nikarh/keyd-rs/releases/download/v0.1.0/keyd-rs-x86_64-linux-gnu.tar.gz
+	sha256sums_x86_64 = bea450fa5e14f5b77cfccddd94ecc991910ac2bf69a1bce3854c959e557b051d
+	source_aarch64 = keyd-rs-0.1.0-aarch64.tar.gz::https://github.com/nikarh/keyd-rs/releases/download/v0.1.0/keyd-rs-aarch64-linux-gnu.tar.gz
+	sha256sums_aarch64 = 9957ec7e614465730b61b241b42057781be72dbe6fd8182384d8049bf3b132cf
+
+pkgname = keyd-rs
