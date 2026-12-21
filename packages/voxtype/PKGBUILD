@@ -37,7 +37,7 @@
 
 pkgname=voxtype
 pkgver=1.3.2
-pkgrel=5
+pkgrel=6
 pkgdesc="Push-to-talk voice-to-text for Linux (pre-built binaries, ONNX CPU build from nikarh's fork)"
 arch=('x86_64' 'aarch64')
 url="https://voxtype.io"
@@ -93,8 +93,9 @@ optdepends_aarch64=(
 # Vendored change: the ONNX CPU binaries (voxtype-onnx-avx2 and
 # voxtype-onnx-avx512, the ones that run Parakeet on the CPU) are built from
 # my fork, https://github.com/nikarh/voxtype, branch nikarh/v$_vt_ver: the
-# release plus an imtype output driver (its .github/README.md). Every other
-# binary is upstream's release. A new commit on the branch needs a new pkgrel.
+# release plus an imtype output driver (its .github/README.md). On x86_64 the
+# Quickshell OSD's QML tree comes from the same branch. Every other binary is
+# upstream's release. A new commit on the branch needs a new pkgrel.
 makedepends_x86_64=(
     'cargo'
     'clang'
@@ -578,8 +579,12 @@ package() {
     # `import voxtype-shared 1.0` fails to resolve.
     # Copy the whole tree so a QML file added upstream can never be missed
     # here (the #697/#762 failure class). Mirrors scripts/package.sh exactly.
+    # On x86_64 the tree is my fork's (the same branch as the ONNX binaries:
+    # the result shows for 0.5 s when the text was typed, 1 s otherwise).
+    local _vt_qml="$srcdir/voxtype-$_vt_ver/quickshell"
+    [[ $CARCH == x86_64 ]] && _vt_qml="$srcdir/voxtype-nikarh/quickshell"
     install -d "$pkgdir/usr/share/voxtype"
-    cp -a "$srcdir/voxtype-$_vt_ver/quickshell" "$pkgdir/usr/share/voxtype/"
+    cp -a "$_vt_qml" "$pkgdir/usr/share/voxtype/"
     find "$pkgdir/usr/share/voxtype/quickshell" -type f -exec chmod 644 {} +
     find "$pkgdir/usr/share/voxtype/quickshell" -type d -exec chmod 755 {} +
 
