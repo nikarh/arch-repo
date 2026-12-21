@@ -1,6 +1,6 @@
 pkgbase = orca-ide
 	pkgdesc = Orca, an IDE for running a fleet of coding agents in parallel (bundled Electron)
-	pkgver = 1.4.312
+	pkgver = 1.4.316
 	pkgrel = 1
 	url = https://github.com/stablyai/orca
 	arch = x86_64
@@ -43,12 +43,12 @@ pkgbase = orca-ide
 	optdepends = xorg-server-xvfb: computer use without a display
 	conflicts = orca-ide-bin
 	replaces = orca-ide-bin
-	noextract = orca-ide-1.4.312-x86_64.deb
+	noextract = orca-ide-1.4.316-x86_64.deb
 	options = !strip
 	options = !debug
-	source = LICENSE-1.4.312::https://raw.githubusercontent.com/stablyai/orca/v1.4.312/LICENSE
+	source = LICENSE-1.4.316::https://raw.githubusercontent.com/stablyai/orca/v1.4.316/LICENSE
 	sha256sums = ff1b611f80580d49f4b97e93a97b24eb050b0671b26b8afe16341fab699112f3
-	source_x86_64 = orca-ide-1.4.312-x86_64.deb::https://github.com/stablyai/orca/releases/download/v1.4.312/orca-ide_1.4.312_amd64.deb
-	sha256sums_x86_64 = 4447e45146e18a6ff3ac30e7176e50d45110623ccc9de370208929946fbb1e77
+	source_x86_64 = orca-ide-1.4.316-x86_64.deb::https://github.com/stablyai/orca/releases/download/v1.4.316/orca-ide_1.4.316_amd64.deb
+	sha256sums_x86_64 = b3310faab4575b7ac614e988975d6dd43f7a8d10a6ddec97e79df89ec73576f4
 
 pkgname = orca-ide
