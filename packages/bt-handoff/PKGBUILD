@@ -1,0 +1,39 @@
+# Maintainer: Nikolay Arhipov <n at arhipov dot net>
+pkgname=bt-handoff
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Moves Bluetooth devices between your own Linux and Android hosts with one tap"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nikarh/bt-handoff"
+license=('MIT OR Apache-2.0')
+depends=('glibc' 'libgcc' 'openssl' 'bluez')
+makedepends=('cargo' 'lld' 'pkgconf')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
+b2sums=('b9545ed8573ad326728cbd9199576d3a1b019ca145e82e1f6506d4cc6fb4aa5451e73272e7969b21f209a2f3a5bc7ed936279a304ebc58996cb77aad485eb493')
+
+prepare() {
+	cd "${pkgname}-${pkgver}/linux"
+	cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+# The build with the system's OpenSSL (the feature openssl, instead of ring): the release's -gnu-openssl archive
+# links OpenSSL 3, Arch's is 4. lld folds identical code and packs relative relocations (glibc 2.36 or later).
+build() {
+	cd "${pkgname}-${pkgver}/linux"
+	export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,-z,pack-relative-relocs"
+	cargo build --frozen --release --no-default-features --features openssl
+}
+
+check() {
+	cd "${pkgname}-${pkgver}/linux"
+	cargo test --frozen --no-default-features --features openssl
+}
+
+package() {
+	cd "${pkgname}-${pkgver}"
+	install -Dm755 linux/target/release/bt-handoff "${pkgdir}/usr/bin/bt-handoff"
+	sed 's|^ExecStart=%h/.local/bin/bt-handoff|ExecStart=/usr/bin/bt-handoff|' linux/systemd/bt-handoff.service \
+		| install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/bt-handoff.service"
+	install -Dm644 README.md -t "${pkgdir}/usr/share/doc/${pkgname}/"
+	install -Dm644 LICENSE-MIT LICENSE-APACHE -t "${pkgdir}/usr/share/licenses/${pkgname}/"
+}

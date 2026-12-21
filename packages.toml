@@ -13,6 +13,7 @@ backlight-glide = {}
 beszel-agent = { arch = ["x86_64", "aarch64"] }
 brie = {}
 broadcom-bt-firmware = {}
+bt-handoff = {}
 cemu = { heavy = true }  # ~7 min cold
 chromium-widevine = {}
 code-features = {}
