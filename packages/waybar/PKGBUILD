@@ -10,7 +10,7 @@
 _pkgname="waybar"
 pkgname="$_pkgname-git"
 pkgver=0.15.0.r1117.ga5c8616
-pkgrel=1
+pkgrel=2
 pkgdesc="Highly customizable Wayland bar for Sway and Wlroots based compositors"
 url='https://github.com/Alexays/Waybar'
 license=('MIT')
@@ -71,13 +71,30 @@ backup=(
 )
 
 _pkgsrc="$_pkgname"
-source=("$_pkgsrc"::"git+$url.git")
-sha256sums=('SKIP')
+source=(
+  "$_pkgsrc"::"git+$url.git"
+  'output-name-for-click-commands.patch'
+)
+sha256sums=('SKIP'
+            '7e0110d05da55c2a362f3868e43a749ea224ba870ad7ceefa8b1e7107ca7c64e')
 
 pkgver() {
   cd "$_pkgsrc"
   git describe --long --tags --abbrev=7 --exclude='*[a-zA-Z][a-zA-Z]*' \
     | sed -E 's/^[^0-9]*//;s/([^-]*-g)/r\1/;s/-/./g'
+}
+
+prepare() {
+  cd "$_pkgsrc"
+  # The commands of on-click, on-scroll-up and the like get WAYBAR_OUTPUT_NAME, the output of the bar that was
+  # clicked, as a custom module's exec does: a panel opened from the bar can show up on that output. Skipped once
+  # upstream has it
+  local _patch="$srcdir/output-name-for-click-commands.patch"
+  if git apply -R --check "$_patch" 2>/dev/null; then
+    echo "output-name-for-click-commands.patch already applied upstream, skipping"
+  else
+    git apply "$_patch"
+  fi
 }
 
 build() {

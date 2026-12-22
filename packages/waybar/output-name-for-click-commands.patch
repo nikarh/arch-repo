@@ -1,0 +1,67 @@
+diff --git a/man/waybar-custom.5.scd b/man/waybar-custom.5.scd
+index 975c8b3..e38fc66 100644
+--- a/man/waybar-custom.5.scd
++++ b/man/waybar-custom.5.scd
+@@ -298,7 +298,9 @@ call *$stdout.flush* after each print).
+ # OUTPUT NAME
+ 
+ The *exec* script is run with the *WAYBAR_OUTPUT_NAME* environment variable set to
+-the name of the output (monitor) the bar is displayed on.
++the name of the output (monitor) the bar is displayed on. So are the commands of
++*on-click*, *on-scroll-up* and the like, of any module: with the output of the bar that
++was clicked or scrolled on.
+ 
+ # TROUBLESHOOTING
+ 
+diff --git a/src/AModule.cpp b/src/AModule.cpp
+index 7e54e60..36ea994 100644
+--- a/src/AModule.cpp
++++ b/src/AModule.cpp
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <util/command.hpp>
+ 
++#include "client.hpp"
+ #include "gdk/gdk.h"
+ #include "gdkmm/cursor.h"
+ 
+@@ -20,6 +21,20 @@ static void forgetReapedChildren(std::vector<int>& pids) {
+                 [](int pid) { return std::find(reap.cbegin(), reap.cend(), pid) == reap.cend(); });
+ }
+ 
++// The output of the bar that a click or a scroll happened on, for WAYBAR_OUTPUT_NAME in the command
++// it runs, as for a custom module's exec: one config usually serves the bars of all outputs.
++static std::string outputOfEvent(GdkWindow* window) {
++  if (window == nullptr) return "";
++  GdkWindow* toplevel = gdk_window_get_toplevel(window);
++  for (const auto& bar : Client::inst()->bars) {
++    auto bar_window = bar->window.get_window();
++    if (bar_window && bar_window->gobj() == toplevel && bar->output != nullptr) {
++      return bar->output->name;
++    }
++  }
++  return "";
++}
++
+ AModule::AModule(const Json::Value& config, const std::string& name, const std::string& id,
+                  bool enable_click, bool enable_scroll)
+     : name_(name),
+@@ -282,7 +297,7 @@ bool AModule::handleUserEvent(GdkEventButton* const& e) {
+       }
+     }
+     forgetReapedChildren(pid_children_);
+-    pid_children_.push_back(util::command::forkExec(cmd));
++    pid_children_.push_back(util::command::forkExec(cmd, outputOfEvent(e->window)));
+   }
+   dp.emit();
+   return handled;
+@@ -368,7 +383,8 @@ bool AModule::handleScroll(GdkEventScroll* e) {
+   // Second call user scripts
+   if (config_[eventName].isString()) {
+     forgetReapedChildren(pid_children_);
+-    pid_children_.push_back(util::command::forkExec(config_[eventName].asString()));
++    pid_children_.push_back(
++        util::command::forkExec(config_[eventName].asString(), outputOfEvent(e->window)));
+   }
+ 
+   dp.emit();

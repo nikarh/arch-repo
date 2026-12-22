@@ -1,7 +1,7 @@
 pkgbase = waybar-git
 	pkgdesc = Highly customizable Wayland bar for Sway and Wlroots based compositors
 	pkgver = 0.15.0.r1117.ga5c8616
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/Alexays/Waybar
 	arch = x86_64
 	license = MIT
@@ -40,6 +40,8 @@ pkgbase = waybar-git
 	backup = etc/xdg/waybar/config.jsonc
 	backup = etc/xdg/waybar/style.css
 	source = waybar::git+https://github.com/Alexays/Waybar.git
+	source = output-name-for-click-commands.patch
 	sha256sums = SKIP
+	sha256sums = 7e0110d05da55c2a362f3868e43a749ea224ba870ad7ceefa8b1e7107ca7c64e
 
 pkgname = waybar-git
