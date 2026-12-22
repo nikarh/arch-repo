@@ -9,7 +9,7 @@
 
 _pkgname="waybar"
 pkgname="$_pkgname-git"
-pkgver=0.15.0.r1117.ga5c8616
+pkgver=0.16.0.r36.g5be86bc
 pkgrel=2
 pkgdesc="Highly customizable Wayland bar for Sway and Wlroots based compositors"
 url='https://github.com/Alexays/Waybar'

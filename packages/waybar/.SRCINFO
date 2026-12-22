@@ -1,6 +1,6 @@
 pkgbase = waybar-git
 	pkgdesc = Highly customizable Wayland bar for Sway and Wlroots based compositors
-	pkgver = 0.15.0.r1117.ga5c8616
+	pkgver = 0.16.0.r36.g5be86bc
 	pkgrel = 2
 	url = https://github.com/Alexays/Waybar
 	arch = x86_64
@@ -35,7 +35,7 @@ pkgbase = waybar-git
 	depends = upower
 	depends = wayland
 	optdepends = otf-font-awesome: Icons in the default configuration
-	provides = waybar=0.15.0.r1117
+	provides = waybar=0.16.0.r36
 	conflicts = waybar
 	backup = etc/xdg/waybar/config.jsonc
 	backup = etc/xdg/waybar/style.css
