@@ -54,6 +54,18 @@ settle() {
     done
     fail "the glide didn't exit when idle"
 }
+# The presses' rhythm is on a clock of its own: a sleep after each press would add the time the press took to every
+# gap, which on CI turns taps into a held key's repeats
+begin() {
+    BEGAN=${EPOCHREALTIME/[.,]/}
+}
+at() {  # at MS: waits until so long after begin
+    local left=$((BEGAN + $1 * 1000 - ${EPOCHREALTIME/[.,]/})) seconds
+    if (( left > 0 )); then
+        printf -v seconds '%d.%06d' $((left / 1000000)) $((left % 1000000))
+        sleep "$seconds"
+    fi
+}
 near() {  # near VALUE EXPECTED TOLERANCE
     awk -v v="$1" -v e="$2" -v t="$3" 'BEGIN { exit !(v >= e - t && v <= e + t) }'
 }
@@ -98,11 +110,12 @@ set_raw "$TOP"
 samples="$ROOT/samples"
 : > "$samples"
 start=$EPOCHREALTIME
+begin
 "$BIN" down
 ( for _ in $(seq 200); do echo "$EPOCHREALTIME $(level)"; sleep 0.01; done ) > "$samples" &
 sampler=$!
-sleep 0.5
-for _ in 1 2; do "$BIN" down; sleep 0.25; done
+for ms in 500 750; do at "$ms"; "$BIN" down; done
+at 1000
 release=$EPOCHREALTIME
 wait "$sampler"
 # Until the release the level only goes down, and never stands still for 100 ms
@@ -118,17 +131,20 @@ settle
 
 echo "== quick taps go further each, slower taps are a step each"
 # 5 quick taps: 1, 1.5, 2, 2.5 and 3 steps of 62.5
-for case in "0.12 375" "0.25 375" "0.5 687.5"; do
+for case in "120 375" "250 375" "500 687.5"; do
     read -r gap want <<< "$case"
     set_raw "$TOP"
-    for _ in 1 2 3 4 5; do "$BIN" down; sleep "$gap"; done
-    sleep 0.6
-    near "$(level)" "$want" 2 && ok "5 taps $gap s apart: level $(level)" || fail "5 taps $gap s apart: level $(level), not $want"
+    begin
+    for i in 0 1 2 3 4; do at $((i * gap)); "$BIN" down; done
+    sleep 0.7
+    near "$(level)" "$want" 2 && ok "5 taps $gap ms apart: level $(level)" || fail "5 taps $gap ms apart: level $(level), not $want"
     settle
 done
 set_raw "$TOP"
-for key in down down down up; do "$BIN" "$key"; sleep 0.12; done
-sleep 0.6
+begin
+ms=0
+for key in down down down up; do at "$ms"; "$BIN" "$key"; ms=$((ms + 120)); done
+sleep 0.7
 near "$(level)" 781.25 2 && ok "turning back starts again at a step: level $(level)" || fail "turning back: level $(level), not 781.25"
 settle
 
@@ -136,11 +152,11 @@ echo "== held from the top to the bottom"
 set_raw "$TOP"
 : > "$samples"
 start=$EPOCHREALTIME
+begin
 "$BIN" down
 ( for _ in $(seq 200); do echo "$EPOCHREALTIME $(level)"; sleep 0.01; done ) > "$samples" &
 sampler=$!
-sleep 0.5
-for _ in 1 2 3 4 5; do "$BIN" down; sleep 0.25; done
+for ms in 500 750 1000 1250 1500; do at "$ms"; "$BIN" down; done
 wait "$sampler"
 bottom=$(awk -v s="$start" '$2 < 0.5 { printf "%.2f", $1 - s; exit }' "$samples")
 [[ -n $bottom ]] && awk -v b="$bottom" 'BEGIN { exit !(b <= 1.8) }' && ok "at the bottom after $bottom s" ||
