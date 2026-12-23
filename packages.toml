@@ -28,6 +28,7 @@ dracula-icons-git = { prune = true }
 env-secrets = {}
 eparakstitajs3 = {}
 epson-inkjet-printer-escpr = {}
+freezeshot = {}
 gtk2 = { heavy = true }  # ~5 min cold
 herdr = {}
 herdr-app = {}

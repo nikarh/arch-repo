@@ -1,0 +1,56 @@
+[package]
+name = "freezeshot"
+version = "0.1.0"
+edition = "2024"
+description = "Screenshots of a frozen screen on Wayland: a click takes the whole screen, a drag a region"
+license = "MIT"
+repository = "https://github.com/nikarh/arch-repo"
+readme = "README.md"
+keywords = ["wayland", "screenshot"]
+categories = ["command-line-utilities"]
+publish = false
+
+[[bin]]
+name = "freezeshot"
+path = "main.rs"
+
+[dependencies]
+ab_glyph = "0.2.33"
+jiff = "1.1.1"
+png = "0.18.1"
+rustix = { version = "1.1.7", features = ["event", "fs"] }
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+complexity = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+perf = { level = "deny", priority = -1 }
+style = { level = "deny", priority = -1 }
+# What the dependencies pull in
+multiple_crate_versions = "allow"
+similar_names = "allow"
+struct_field_names = "allow"
+missing_errors_doc = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
