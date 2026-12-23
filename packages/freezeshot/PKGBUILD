@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipov <n at arhipov dot net>
 pkgname=freezeshot
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Screenshots of a frozen screen on Wayland: a click takes the whole screen, a drag a region"
 arch=('x86_64' 'aarch64')
@@ -17,8 +17,8 @@ source_x86_64=("$(_source x86_64)")
 source_aarch64=("$(_source aarch64)")
 
 # From the release's SHA256SUMS, checked against its signature (docs/signing-key.asc in the repository)
-sha256sums_x86_64=('e4b5da77bc503e68dbb85eb704a19af0fce71220c6a12a901eeef29faf924fc2')
-sha256sums_aarch64=('ed78f722199cd7e1a1f94099db13076a858b5da29c361006f33b7550c2ceeb71')
+sha256sums_x86_64=('4e09822b57835b0a86c069cb3d5a5cb467584552288b0c8538991b2e0cb2b6ef')
+sha256sums_aarch64=('90db078a15dc3a97560e79562a14ede5a298eb901a22c009042261ab07e670c2')
 
 package() {
 	install -Dm755 "${srcdir}/freezeshot" "${pkgdir}/usr/bin/freezeshot"
