@@ -1,0 +1,40 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=opencode
+pkgver=2.6.7
+pkgrel=1
+pkgdesc="The open source coding agent"
+arch=('x86_64' 'aarch64')
+url="https://github.com/anomalyco/opencode"
+license=('MIT')
+depends=('glibc' 'ripgrep')
+optdepends=('wl-clipboard: clipboard support on Wayland'
+            'xclip: clipboard support on X11')
+provides=("${pkgname}-bin")
+replaces=("${pkgname}-bin")
+conflicts=("${pkgname}-bin")
+# A Bun executable: its code is appended to the ELF file, strip would cut it off
+options=('!strip' '!debug')
+
+source=("opencode-LICENSE-${pkgver}::https://raw.githubusercontent.com/anomalyco/opencode/v${pkgver}/LICENSE")
+source_x86_64=("opencode-${pkgver}-x86_64.tar.gz::${url}/releases/download/v${pkgver}/opencode-linux-x64.tar.gz")
+source_aarch64=("opencode-${pkgver}-aarch64.tar.gz::${url}/releases/download/v${pkgver}/opencode-linux-arm64.tar.gz")
+
+sha256sums=('625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b')
+sha256sums_x86_64=('528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217')
+sha256sums_aarch64=('0dfa90d9c80b232d017b6d14432306e47ed491eb9e99efdf2a8c2b4e261ee184')
+
+_completions() {
+	HOME="${srcdir}/home" XDG_DATA_HOME="${srcdir}/home" XDG_CONFIG_HOME="${srcdir}/home" \
+		XDG_CACHE_HOME="${srcdir}/home" XDG_STATE_HOME="${srcdir}/home" \
+		"${pkgdir}/usr/bin/opencode" --completions "$1"
+}
+
+package() {
+	install -Dm755 "${srcdir}/opencode" "${pkgdir}/usr/bin/opencode"
+	install -Dm644 "${srcdir}/opencode-LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+	mkdir -p "${srcdir}/home"
+	_completions bash | install -Dm644 /dev/stdin "${pkgdir}/usr/share/bash-completion/completions/opencode"
+	_completions zsh | install -Dm644 /dev/stdin "${pkgdir}/usr/share/zsh/site-functions/_opencode"
+	_completions fish | install -Dm644 /dev/stdin "${pkgdir}/usr/share/fish/vendor_completions.d/opencode.fish"
+}

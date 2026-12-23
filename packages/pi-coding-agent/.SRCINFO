@@ -1,0 +1,26 @@
+pkgbase = pi-coding-agent
+	pkgdesc = Pi, a terminal coding agent with read, bash, edit and write tools and sessions
+	pkgver = 1.11.0
+	pkgrel = 1
+	url = https://github.com/earendil-works/pi
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	depends = glibc
+	depends = gcc-libs
+	depends = libxcb
+	optdepends = git: repository-aware workflows
+	optdepends = ripgrep: faster search
+	provides = pi-coding-agent-bin
+	conflicts = pi-coding-agent-bin
+	replaces = pi-coding-agent-bin
+	options = !strip
+	options = !debug
+	source = pi-LICENSE-1.11.0::https://raw.githubusercontent.com/earendil-works/pi/v1.11.0/LICENSE
+	sha256sums = 4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7
+	source_x86_64 = pi-1.11.0-x86_64.tar.gz::https://github.com/earendil-works/pi/releases/download/v1.11.0/pi-linux-x64.tar.gz
+	sha256sums_x86_64 = 347e2f9f2a33eca08b60587e227ea9262772bf1f344708a9b7fc31f7d2bcb6ba
+	source_aarch64 = pi-1.11.0-aarch64.tar.gz::https://github.com/earendil-works/pi/releases/download/v1.11.0/pi-linux-arm64.tar.gz
+	sha256sums_aarch64 = d13dfb0ea87bbac2b740b7a290e44aeded314aef8376a709cb01254528186ca9
+
+pkgname = pi-coding-agent

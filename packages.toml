@@ -44,6 +44,8 @@ latvia-eid-middleware = {}
 libfprint-nikarh-git = { prune = true }
 libva-headless = {}
 micro-locker = {}
+oh-my-pi = { prune = true }
+opencode = { prune = true }
 openscad-bosl2-git = { prune = true }
 openscad-git = { prune = true, heavy = true }  # ~15 min cold
 opensnitch-git = { prune = true }
@@ -53,6 +55,7 @@ paseo = { prune = true }
 paseo-nightly = { prune = true }
 paseo-gpui = { prune = true }
 pasystray-wayland = {}
+pi-coding-agent = { prune = true }
 plymouth-theme-minimal-dark-git = { prune = true }
 pw-sinksource-status = {}
 qdirstat = { heavy = true }  # ~4 min cold

@@ -4,7 +4,7 @@
 # Needs makepkg, updpkgsums and vercmp (pacman, pacman-contrib), curl and jq.
 set -euo pipefail
 
-all=(databricks-cli herdr herdr-app herdr-core herdr-preview orca-ide paseo paseo-gpui paseo-nightly slack-desktop)
+all=(databricks-cli herdr herdr-app herdr-core herdr-preview oh-my-pi opencode orca-ide paseo paseo-gpui paseo-nightly pi-coding-agent slack-desktop)
 
 cd "$(dirname "$0")/../packages"
 
@@ -35,11 +35,14 @@ latest() {
 			fetch https://herdr.dev/preview.json |
 				jq -r '.base_version + "." + (.built_at | fromdate | strftime("%Y%m%d.%H%M"))'
 			;;
+		oh-my-pi) github can1357/oh-my-pi ;;
+		opencode) github anomalyco/opencode ;;
 		orca-ide) github stablyai/orca ;;
 		paseo) github getpaseo/paseo ;;
 		# The newest nightly that has the file: 0.22.2-nightly.20261220.2 becomes 0.22.2.20261220.2
 		paseo-gpui) nightly getpaseo/paseo Paseo-GPUI-NATIVE-EXPERIMENTAL-Linux-x64- ;;
 		paseo-nightly) nightly getpaseo/paseo Paseo- '-amd64.deb' ;;
+		pi-coding-agent) github earendil-works/pi ;;
 		slack-desktop) fetch 'https://slack.com/api/desktop.latestRelease?platform=linux&arch=x64&variant=deb' | jq -r .version ;;
 		*) echo "$1: no known upstream" >&2; return 1 ;;
 	esac
