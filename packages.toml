@@ -19,6 +19,7 @@ chromium-widevine = {}
 code-features = {}
 code-marketplace = {}
 cursor = { prune = true }
+databricks-cli = { prune = true }
 dotool-git = { prune = true }
 downgrade = { arch = ["x86_64", "aarch64"] }
 dracula-cursors-git = { prune = true }

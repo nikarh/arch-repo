@@ -1,0 +1,33 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+pkgname=databricks-cli
+pkgver=1.33.0
+pkgrel=1
+pkgdesc="Command line interface for Databricks"
+arch=('x86_64' 'aarch64')
+url="https://github.com/databricks/cli"
+license=('LicenseRef-Databricks')
+provides=("${pkgname}-bin")
+replaces=("${pkgname}-bin")
+conflicts=("${pkgname}-bin" 'python-databricks-cli')
+
+_source() {
+	echo "databricks-cli-${pkgver}-$1.tar.gz::${url}/releases/download/v${pkgver}/databricks_cli_${pkgver}_linux_$2.tar.gz"
+}
+
+source_x86_64=("$(_source x86_64 amd64)")
+source_aarch64=("$(_source aarch64 arm64)")
+
+sha256sums_x86_64=('6c3b48039956ee78033cc5de95680180fd467bb2f700da41b1b57f2913be2993')
+sha256sums_aarch64=('90c97617ce933a689fd7a91c7ca342ce14f693513fac3015f3a65eaebc4b5504')
+
+package() {
+	install -Dm755 "${srcdir}/databricks" "${pkgdir}/usr/bin/databricks"
+	install -Dm644 "${srcdir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+	"${srcdir}/databricks" completion bash |
+		install -Dm644 /dev/stdin "${pkgdir}/usr/share/bash-completion/completions/databricks"
+	"${srcdir}/databricks" completion zsh |
+		install -Dm644 /dev/stdin "${pkgdir}/usr/share/zsh/site-functions/_databricks"
+	"${srcdir}/databricks" completion fish |
+		install -Dm644 /dev/stdin "${pkgdir}/usr/share/fish/vendor_completions.d/databricks.fish"
+}

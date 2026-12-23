@@ -4,7 +4,7 @@
 # Needs makepkg, updpkgsums and vercmp (pacman, pacman-contrib), curl and jq.
 set -euo pipefail
 
-all=(herdr herdr-app herdr-core herdr-preview orca-ide paseo paseo-gpui paseo-nightly slack-desktop)
+all=(databricks-cli herdr herdr-app herdr-core herdr-preview orca-ide paseo paseo-gpui paseo-nightly slack-desktop)
 
 cd "$(dirname "$0")/../packages"
 
@@ -26,6 +26,7 @@ nightly() {
 
 latest() {
 	case "$1" in
+		databricks-cli) github databricks/cli ;;
 		herdr) github herdrdev/herdr ;;
 		herdr-app) fetch https://releases.herdr.dev/app/latest.json | jq -r .version ;;
 		herdr-core) fetch https://releases.herdr.dev/core/latest.json | jq -r .version ;;
