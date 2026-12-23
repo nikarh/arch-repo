@@ -1,6 +1,6 @@
 pkgbase = freezeshot
 	pkgdesc = Screenshots of a frozen screen on Wayland: a click takes the whole screen, a drag a region
-	pkgver = 0.1.1
+	pkgver = 0.2.0
 	pkgrel = 1
 	url = https://github.com/nikarh/freezeshot
 	arch = x86_64
@@ -9,9 +9,10 @@ pkgbase = freezeshot
 	depends = glibc
 	depends = fontconfig
 	depends = wl-clipboard
-	source_x86_64 = freezeshot-0.1.1-x86_64.tar.gz::https://github.com/nikarh/freezeshot/releases/download/v0.1.1/freezeshot-x86_64-linux-gnu.tar.gz
-	sha256sums_x86_64 = b3457cd463a0aca6bd5581cc5d55af562fd1cd92f3f246e37e39ff007e946e81
-	source_aarch64 = freezeshot-0.1.1-aarch64.tar.gz::https://github.com/nikarh/freezeshot/releases/download/v0.1.1/freezeshot-aarch64-linux-gnu.tar.gz
-	sha256sums_aarch64 = f5027ce77743c8bdfc3e4d0bfe42a73e2c1d009ad9f95a888cd7a8da45a1bc9d
+	optdepends = pipewire-audio: the shutter sound
+	source_x86_64 = freezeshot-0.2.0-x86_64.tar.gz::https://github.com/nikarh/freezeshot/releases/download/v0.2.0/freezeshot-x86_64-linux-gnu.tar.gz
+	sha256sums_x86_64 = e4b5da77bc503e68dbb85eb704a19af0fce71220c6a12a901eeef29faf924fc2
+	source_aarch64 = freezeshot-0.2.0-aarch64.tar.gz::https://github.com/nikarh/freezeshot/releases/download/v0.2.0/freezeshot-aarch64-linux-gnu.tar.gz
+	sha256sums_aarch64 = ed78f722199cd7e1a1f94099db13076a858b5da29c361006f33b7550c2ceeb71
 
 pkgname = freezeshot
