@@ -1,0 +1,21 @@
+# Maintainer: Nikolay Arhipov <n at arhipov dot net>
+pkgname=nvidia-patches
+pkgver=1
+pkgrel=1
+pkgdesc="Fixes for the open NVIDIA kernel modules that aren't in a release yet, applied before DKMS builds them"
+arch=('any')
+url="https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1572"
+license=('MIT OR GPL-2.0-only')
+depends=('bash' 'dkms' 'nvidia-open-dkms' 'patch')
+source=('apply'
+        'nvidia-patches.hook'
+        '1572-flip-event-timeout.patch')
+sha256sums=('ca7be59431a345383b0370923c6dab5ff5a5fd137e038b0a71f11b3d4eee422a'
+            '62b0ab04960f406a45a3125e2b86fe92036234e12afdca0ecd4c7d3229bba415'
+            '2aa3697625658481cf7320413c461547d3231869f92f4a9a24ed1eff877b0064')
+
+package() {
+	install -Dm755 apply -t "${pkgdir}/usr/lib/nvidia-patches/"
+	install -Dm644 ./*.patch -t "${pkgdir}/usr/lib/nvidia-patches/"
+	install -Dm644 nvidia-patches.hook "${pkgdir}/usr/share/libalpm/hooks/69-nvidia-patches.hook"
+}

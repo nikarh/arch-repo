@@ -1,0 +1,48 @@
+#!/bin/bash
+# Applies the patches in this folder to the sources of the NVIDIA modules, before DKMS builds them. A driver that is built
+# already (this package came after it) is built again, and so is the initramfs, which can have the modules in it.
+# A patch that doesn't fit is left out, the driver then builds as it comes: it's probably fixed there.
+# The arguments are for tests
+DIR="${1:-$(dirname "$(readlink -f "$0")")}"
+SOURCES="${2:-/usr/src}"
+
+FAILED=0
+REBUILT=0
+for SOURCE in "$SOURCES"/nvidia-[0-9]*/; do
+    [[ -f "$SOURCE/dkms.conf" ]] || continue
+    MODULE="$(basename "$SOURCE")"
+    CHANGED=0
+    for PATCH in "$DIR"/*.patch; do
+        NAME="$(basename "$PATCH")"
+        if patch -d "$SOURCE" -p1 -N --dry-run < "$PATCH" > /dev/null 2>&1; then
+            if patch -d "$SOURCE" -p1 -N --no-backup-if-mismatch < "$PATCH" > /dev/null; then
+                echo "$MODULE: applied $NAME"
+                CHANGED=1
+            else
+                FAILED=1
+            fi
+        elif ! patch -d "$SOURCE" -p1 -R --dry-run < "$PATCH" > /dev/null 2>&1; then
+            echo "$MODULE: WARNING: left out $NAME, it doesn't fit: is it fixed in this driver?" >&2
+        fi
+    done
+    [[ "$CHANGED" -eq 1 ]] || continue
+
+    # In an update of the driver nothing is built yet, 70-dkms-install.hook does it
+    VERSION="${MODULE#nvidia-}"
+    while read -r KERNEL; do
+        [[ -d "/usr/lib/modules/$KERNEL/build/" ]] || continue
+        echo "$MODULE: building it again for $KERNEL"
+        if dkms build --force "nvidia/$VERSION" -k "$KERNEL" > /dev/null \
+            && dkms install --force "nvidia/$VERSION" -k "$KERNEL" > /dev/null; then
+            REBUILT=1
+        else
+            echo "$MODULE: ERROR: not built for $KERNEL" >&2
+            FAILED=1
+        fi
+    done < <(dkms status "nvidia/$VERSION" | sed -nE 's/^[^,]+, ([^,]+), [^:]+: installed.*/\1/p')
+done
+
+if [[ "$REBUILT" -eq 1 && "$FAILED" -eq 0 ]] && command -v mkinitcpio > /dev/null; then
+    mkinitcpio -P || FAILED=1
+fi
+exit "$FAILED"

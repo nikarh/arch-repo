@@ -45,6 +45,7 @@ latvia-eid-middleware = {}
 libfprint-nikarh-git = { prune = true }
 libva-headless = {}
 micro-locker = {}
+nvidia-patches = {}
 oh-my-pi = { prune = true }
 openscad-bosl2-git = { prune = true }
 openscad-git = { prune = true, heavy = true }  # ~15 min cold

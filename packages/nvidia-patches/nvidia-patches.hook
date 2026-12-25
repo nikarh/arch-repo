@@ -1,0 +1,12 @@
+# Before 70-dkms-install.hook, which builds the modules
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/src/nvidia-*/dkms.conf
+Target = usr/lib/nvidia-patches/*.patch
+
+[Action]
+Description = Patching the NVIDIA modules...
+When = PostTransaction
+Exec = /usr/lib/nvidia-patches/apply

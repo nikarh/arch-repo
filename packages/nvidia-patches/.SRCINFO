@@ -1,0 +1,19 @@
+pkgbase = nvidia-patches
+	pkgdesc = Fixes for the open NVIDIA kernel modules that aren't in a release yet, applied before DKMS builds them
+	pkgver = 1
+	pkgrel = 1
+	url = https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1572
+	arch = any
+	license = MIT OR GPL-2.0-only
+	depends = bash
+	depends = dkms
+	depends = nvidia-open-dkms
+	depends = patch
+	source = apply
+	source = nvidia-patches.hook
+	source = 1572-flip-event-timeout.patch
+	sha256sums = ca7be59431a345383b0370923c6dab5ff5a5fd137e038b0a71f11b3d4eee422a
+	sha256sums = 62b0ab04960f406a45a3125e2b86fe92036234e12afdca0ecd4c7d3229bba415
+	sha256sums = 2aa3697625658481cf7320413c461547d3231869f92f4a9a24ed1eff877b0064
+
+pkgname = nvidia-patches
