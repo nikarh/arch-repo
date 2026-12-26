@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipov <n at arhipov dot net>
 pkgname=bt-handoff
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc="Moves Bluetooth devices between your own Linux and Android hosts with one tap"
 arch=('x86_64' 'aarch64')
@@ -8,16 +8,11 @@ url="https://github.com/nikarh/bt-handoff"
 license=('MIT OR Apache-2.0')
 depends=('glibc' 'libgcc' 'openssl' 'bluez')
 makedepends=('cargo' 'lld' 'pkgconf')
-# On main since 0.2.1 (bt-handoff#16): drop the patch with the next release
-source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz"
-        'leave-keyboards-alone.patch')
-b2sums=('4178ca4c813116211434b20226540f0d7c15b1eb80ef695da9f15ed7b12aa4f3e6277098d308142cc9fcad37550113a979e0705f14a8cd013fd28fc0817bd679'
-        'f8cc490115c3e768ad8dcd315ea2b127744471c72ddc7e35e54dc658811aff5a39513dc85b03b78cc2acc281f842d7b8567fda6a875bb06931891da6cb41a567')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
+b2sums=('f0e8a0ec0c764876328c6a31e2e8eac71f66ecc2e5a223c3e8b0ba102bc3d75aa1220d648c680c783f9b05a98c6c099c16c81b09c60d75b59ff3dd21fe69c4c8')
 
 prepare() {
-	cd "${pkgname}-${pkgver}"
-	patch -Np1 -i "${srcdir}/leave-keyboards-alone.patch"
-	cd linux
+	cd "${pkgname}-${pkgver}/linux"
 	cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
