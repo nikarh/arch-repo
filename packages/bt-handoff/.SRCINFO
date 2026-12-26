@@ -1,6 +1,6 @@
 pkgbase = bt-handoff
 	pkgdesc = Moves Bluetooth devices between your own Linux and Android hosts with one tap
-	pkgver = 0.2.0
+	pkgver = 0.2.1
 	pkgrel = 1
 	url = https://github.com/nikarh/bt-handoff
 	arch = x86_64
@@ -13,7 +13,9 @@ pkgbase = bt-handoff
 	depends = libgcc
 	depends = openssl
 	depends = bluez
-	source = bt-handoff-0.2.0.tar.gz::https://github.com/nikarh/bt-handoff/archive/v0.2.0.tar.gz
-	b2sums = b9545ed8573ad326728cbd9199576d3a1b019ca145e82e1f6506d4cc6fb4aa5451e73272e7969b21f209a2f3a5bc7ed936279a304ebc58996cb77aad485eb493
+	source = bt-handoff-0.2.1.tar.gz::https://github.com/nikarh/bt-handoff/archive/v0.2.1.tar.gz
+	source = leave-keyboards-alone.patch
+	b2sums = 4178ca4c813116211434b20226540f0d7c15b1eb80ef695da9f15ed7b12aa4f3e6277098d308142cc9fcad37550113a979e0705f14a8cd013fd28fc0817bd679
+	b2sums = f8cc490115c3e768ad8dcd315ea2b127744471c72ddc7e35e54dc658811aff5a39513dc85b03b78cc2acc281f842d7b8567fda6a875bb06931891da6cb41a567
 
 pkgname = bt-handoff
