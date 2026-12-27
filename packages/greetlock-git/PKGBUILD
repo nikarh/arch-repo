@@ -2,39 +2,25 @@
 
 # The latest main: there is no release yet
 _pkgname=greetlock
-pkgname=$_pkgname-git
-pkgver=0.1.0dev43.ecc73fa
+pkgbase=$_pkgname-git
+pkgname=("$_pkgname-git" "$_pkgname-splash-git")
+pkgver=0.1.0dev46.f04ffd2
 pkgrel=1
 pkgdesc="A lock screen and greetd login screen for Wayland that look the same"
 arch=('x86_64')
 url="https://github.com/nikarh/greetlock"
 license=('(MIT OR Apache-2.0) AND BSD-3-Clause')
-depends=(
+makedepends=(
+  'cargo'
   'dbus'
   'fontconfig'
-  'glibc'
-  'greetd'
-  'libgcc'
+  'git'
   'libglvnd'
+  'libinput'
   'libxkbcommon'
   'pam'
-  'polkit'
-  'ttf-font'
+  'systemd-libs'
   'wayland'
-)
-makedepends=('cargo' 'git')
-optdepends=(
-  'cage: compositor for the login screen'
-  'fprintd: unlock with a fingerprint'
-  'hyprland: compositor for the login screen'
-  'labwc: compositor for the login screen'
-  'sway: compositor for the login screen'
-)
-provides=("$_pkgname=${pkgver%%dev*}")
-conflicts=("$_pkgname")
-backup=(
-  "etc/$_pkgname/config.toml"
-  "etc/pam.d/$_pkgname"
 )
 options=('!lto')
 source=("$_pkgname::git+$url.git#branch=main")
@@ -59,7 +45,7 @@ build() {
   cd "$_pkgname"
   export CARGO_TARGET_DIR=target
   export GREETLOCK_VERSION_SUFFIX="-dev.$(git rev-list --count HEAD)+$(git rev-parse --short=7 HEAD)"
-  cargo build --release --frozen
+  cargo build --release --frozen --workspace
 }
 
 check() {
@@ -67,17 +53,35 @@ check() {
   target/release/greetlock --version | grep -xF \
     "greetlock $(_version)-dev.$(git rev-list --count HEAD)+$(git rev-parse --short=7 HEAD)"
   target/release/greetlock check dist/config.toml
+  target/release/greetlock-splash --version
 }
 
-package() {
+package_greetlock-git() {
   # The linked versions, so an update of these libraries can't leave a lock screen that doesn't start
-  depends+=(
-    'libdbus-1.so'
-    'libfontconfig.so'
-    'libpam.so'
-    'libwayland-client.so'
-    'libwayland-egl.so'
-    'libxkbcommon.so'
+  depends=(
+    'dbus' 'libdbus-1.so'
+    'fontconfig' 'libfontconfig.so'
+    'glibc'
+    'greetd'
+    'libgcc'
+    'libglvnd'
+    'libinput' 'libinput.so'
+    'libxkbcommon' 'libxkbcommon.so'
+    'pam' 'libpam.so'
+    'polkit'
+    'systemd-libs' 'libudev.so'
+    'ttf-font'
+    'wayland' 'libwayland-client.so' 'libwayland-egl.so'
+  )
+  optdepends=(
+    'fprintd: unlock with a fingerprint'
+    'greetlock-splash-git: the boot splash in the same look, instead of Plymouth'
+  )
+  provides=("$_pkgname=${pkgver%%dev*}")
+  conflicts=("$_pkgname")
+  backup=(
+    "etc/$_pkgname/config.toml"
+    "etc/pam.d/$_pkgname"
   )
 
   cd "$_pkgname"
@@ -94,4 +98,29 @@ package() {
   install -Dm644 greetlock.rules "$pkgdir/usr/share/polkit-1/rules.d/50-$_pkgname.rules"
   install -Dm644 greeter/{sway.conf,hyprland.lua} -t "$pkgdir/usr/share/$_pkgname/greeter/"
   install -Dm644 greeter/labwc/* -t "$pkgdir/usr/share/$_pkgname/greeter/labwc/"
+}
+
+package_greetlock-splash-git() {
+  pkgdesc="A boot splash in place of Plymouth, in the look of the lock screen greetlock"
+  # The initramfs gets both programs, and one hands the screen to the other: only the same version
+  depends=(
+    "$_pkgname-git=$pkgver-$pkgrel"
+    'dbus' 'libdbus-1.so'
+    'glibc'
+    'libgcc'
+    'libxkbcommon' 'libxkbcommon.so'
+    'systemd'
+  )
+  optdepends=(
+    'dracut: put it into the initramfs'
+    'mkinitcpio: put it into the initramfs'
+  )
+  provides=("$_pkgname-splash=${pkgver%%dev*}" 'plymouth')
+  conflicts=("$_pkgname-splash" 'plymouth')
+
+  cd "$_pkgname"
+  install -Dm755 target/release/greetlock-splash -t "$pkgdir/usr/bin/"
+  install -Dm644 LICENSE-* -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 docs/boot-splash.md -t "$pkgdir/usr/share/doc/$_pkgname-splash/"
+  dist/splash/install.sh "$pkgdir"
 }
