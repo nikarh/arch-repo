@@ -43,6 +43,7 @@ pkgname = greetlock-git
 	depends = libwayland-egl.so
 	optdepends = fprintd: unlock with a fingerprint
 	optdepends = greetlock-splash-git: the boot splash in the same look, instead of Plymouth
+	optdepends = inter-font: the font of the theme mac
 	provides = greetlock=0.1.0
 	conflicts = greetlock
 	backup = etc/greetlock/config.toml
