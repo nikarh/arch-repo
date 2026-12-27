@@ -76,7 +76,7 @@ package_greetlock-git() {
   optdepends=(
     'fprintd: unlock with a fingerprint'
     'greetlock-splash-git: the boot splash in the same look, instead of Plymouth'
-    'inter-font: the font of the theme faces'
+    'inter-font: the font of the theme dusk'
   )
   provides=("$_pkgname=${pkgver%%dev*}")
   conflicts=("$_pkgname")
@@ -99,6 +99,8 @@ package_greetlock-git() {
   install -Dm644 greetlock.rules "$pkgdir/usr/share/polkit-1/rules.d/50-$_pkgname.rules"
   install -Dm644 greeter/{sway.conf,hyprland.lua} -t "$pkgdir/usr/share/$_pkgname/greeter/"
   install -Dm644 greeter/labwc/* -t "$pkgdir/usr/share/$_pkgname/greeter/labwc/"
+  # To copy one from, they are in the program too
+  install -Dm644 themes/*.toml -t "$pkgdir/usr/share/$_pkgname/themes/"
 }
 
 package_greetlock-splash-git() {
