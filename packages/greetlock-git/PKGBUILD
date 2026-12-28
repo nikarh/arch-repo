@@ -94,7 +94,8 @@ package_greetlock-git() {
   install -Dm644 config.toml -t "$pkgdir/etc/$_pkgname/"
   install -Dm644 greetlock.pam "$pkgdir/etc/pam.d/$_pkgname"
   install -Dm644 greetlock-standby.service -t "$pkgdir/usr/lib/systemd/user/"
-  install -Dm644 greetlock-greeter@.service -t "$pkgdir/usr/lib/systemd/system/"
+  install -Dm644 greetlock-greeter@.service greetlock-handover.socket greetlock-handover@.service \
+    -t "$pkgdir/usr/lib/systemd/system/"
   install -Dm644 greetlock.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/$_pkgname.conf"
   install -Dm644 greetlock.rules "$pkgdir/usr/share/polkit-1/rules.d/50-$_pkgname.rules"
   install -Dm644 greeter/{sway.conf,hyprland.lua} -t "$pkgdir/usr/share/$_pkgname/greeter/"
