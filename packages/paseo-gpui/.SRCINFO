@@ -1,6 +1,6 @@
 pkgbase = paseo-gpui
 	pkgdesc = Native GPUI client for the Paseo daemon, nightly builds (experimental)
-	pkgver = 0.22.5.20261223.2
+	pkgver = 0.22.5.20261227.1
 	pkgrel = 1
 	url = https://github.com/getpaseo/paseo
 	arch = x86_64
@@ -17,9 +17,9 @@ pkgbase = paseo-gpui
 	optdepends = paseo: the daemon it connects to
 	options = !strip
 	options = !debug
-	source = LICENSE-0.22.5.20261223.2::https://raw.githubusercontent.com/getpaseo/paseo/v0.22.5-nightly.20261223.2/LICENSE
+	source = LICENSE-0.22.5.20261227.1::https://raw.githubusercontent.com/getpaseo/paseo/v0.22.5-nightly.20261227.1/LICENSE
 	sha256sums = 79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3
-	source_x86_64 = paseo-gpui-0.22.5.20261223.2-x86_64.tar.gz::https://github.com/getpaseo/paseo/releases/download/v0.22.5-nightly.20261223.2/Paseo-GPUI-NATIVE-EXPERIMENTAL-Linux-x64-0.22.5-nightly.20261223.2.tar.gz
-	sha256sums_x86_64 = 15c430b4de8cca33b878f7b6719338a21704fdba9d0a019cbe0223b06e9cfbd5
+	source_x86_64 = paseo-gpui-0.22.5.20261227.1-x86_64.tar.gz::https://github.com/getpaseo/paseo/releases/download/v0.22.5-nightly.20261227.1/Paseo-GPUI-NATIVE-EXPERIMENTAL-Linux-x64-0.22.5-nightly.20261227.1.tar.gz
+	sha256sums_x86_64 = 2c79c354fb290c10fb4f2771029aff3968103248b716395996e52b704ce7bd06
 
 pkgname = paseo-gpui
