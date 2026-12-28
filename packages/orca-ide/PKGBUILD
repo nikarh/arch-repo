@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
 pkgname=orca-ide
-pkgver=1.4.316
+pkgver=1.4.324
 pkgrel=1
 pkgdesc="Orca, an IDE for running a fleet of coding agents in parallel (bundled Electron)"
 arch=('x86_64')
@@ -52,7 +52,7 @@ source_x86_64=("orca-ide-${pkgver}-x86_64.deb::${url}/releases/download/v${pkgve
 noextract=("orca-ide-${pkgver}-x86_64.deb")
 
 sha256sums=('ff1b611f80580d49f4b97e93a97b24eb050b0671b26b8afe16341fab699112f3')
-sha256sums_x86_64=('b3310faab4575b7ac614e988975d6dd43f7a8d10a6ddec97e79df89ec73576f4')
+sha256sums_x86_64=('fe50e3a0381c1d9701e020fcf8b25815d316e99f06bf09d86bc75abd9c54015f')
 
 package() {
 	bsdtar -xOf "orca-ide-${pkgver}-x86_64.deb" 'data.tar.*' | bsdtar -xf - --no-same-owner -C "${pkgdir}"
