@@ -1,6 +1,6 @@
 pkgbase = paseo-nightly
 	pkgdesc = Desktop app, daemon and CLI for running coding agents in parallel, nightly builds (bundled Electron)
-	pkgver = 0.22.5.20261223.2
+	pkgver = 0.22.5.20261227.1
 	pkgrel = 1
 	url = https://github.com/getpaseo/paseo
 	arch = x86_64
@@ -38,12 +38,12 @@ pkgbase = paseo-nightly
 	provides = paseo=0.22.5
 	conflicts = paseo
 	conflicts = paseo-bin
-	noextract = paseo-nightly-0.22.5.20261223.2-x86_64.deb
+	noextract = paseo-nightly-0.22.5.20261227.1-x86_64.deb
 	options = !strip
 	options = !debug
-	source = LICENSE-0.22.5.20261223.2::https://raw.githubusercontent.com/getpaseo/paseo/v0.22.5-nightly.20261223.2/LICENSE
+	source = LICENSE-0.22.5.20261227.1::https://raw.githubusercontent.com/getpaseo/paseo/v0.22.5-nightly.20261227.1/LICENSE
 	sha256sums = 79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3
-	source_x86_64 = paseo-nightly-0.22.5.20261223.2-x86_64.deb::https://github.com/getpaseo/paseo/releases/download/v0.22.5-nightly.20261223.2/Paseo-0.22.5-nightly.20261223.2-amd64.deb
-	sha256sums_x86_64 = 1988a0f0250a169385f7539c5963fbd840f351a504c53b09df487cc38e731197
+	source_x86_64 = paseo-nightly-0.22.5.20261227.1-x86_64.deb::https://github.com/getpaseo/paseo/releases/download/v0.22.5-nightly.20261227.1/Paseo-0.22.5-nightly.20261227.1-amd64.deb
+	sha256sums_x86_64 = 8a5eb94e003044d9cf937b87c0f2b8015817e62b6e5bb400b9209533f79729f3
 
 pkgname = paseo-nightly
