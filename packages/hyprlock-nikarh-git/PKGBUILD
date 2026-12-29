@@ -4,8 +4,8 @@
 # My fork: no black flash on sway when locking, and a greeter mode for greetd (--greeter). Its README has the rest.
 _pkgname=hyprlock
 pkgname=$_pkgname-nikarh-git
-pkgver=0.9.8.r11.gdabf5c8
-pkgrel=1
+pkgver=0.9.8.r22.ge468354
+pkgrel=2
 pkgdesc="Hyprland's GPU-accelerated screen locking utility, also as a greetd greeter (nikarh's fork)"
 arch=('x86_64')
 url="https://github.com/nikarh/hyprlock"
