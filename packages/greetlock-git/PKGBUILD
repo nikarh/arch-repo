@@ -63,6 +63,7 @@ package_greetlock-git() {
     'fontconfig' 'libfontconfig.so'
     'glibc'
     'greetd'
+    'inter-font'
     'libgcc'
     'libglvnd'
     'libinput' 'libinput.so'
@@ -76,7 +77,9 @@ package_greetlock-git() {
   optdepends=(
     'fprintd: unlock with a fingerprint'
     'greetlock-splash-git: the boot splash in the same look, instead of Plymouth'
-    'inter-font: the font of the theme dusk'
+    'otf-montserrat: the font of the themes arcade and dunes'
+    'ttf-cormorant: the font of the theme ink'
+    'ttf-jetbrains-mono: the font of the theme terminal'
   )
   provides=("$_pkgname=${pkgver%%dev*}")
   conflicts=("$_pkgname")
