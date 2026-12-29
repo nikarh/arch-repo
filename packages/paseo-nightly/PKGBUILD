@@ -1,7 +1,7 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
 pkgname=paseo-nightly
 # The release it comes after, then the day and the number of the nightly: v0.22.2-nightly.20261220.2
-pkgver=0.22.5.20261227.1
+pkgver=0.23.1.20261228.2
 pkgrel=1
 pkgdesc="Desktop app, daemon and CLI for running coding agents in parallel, nightly builds (bundled Electron)"
 arch=('x86_64')
@@ -48,7 +48,7 @@ source_x86_64=("paseo-nightly-${pkgver}-x86_64.deb::${url}/releases/download/${_
 noextract=("paseo-nightly-${pkgver}-x86_64.deb")
 
 sha256sums=('79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3')
-sha256sums_x86_64=('8a5eb94e003044d9cf937b87c0f2b8015817e62b6e5bb400b9209533f79729f3')
+sha256sums_x86_64=('600e732e0a4e0ac2cb9e9e2f0c759a924439e1b8b1672bd1eb969e5c28033635')
 
 package() {
 	bsdtar -xOf "paseo-nightly-${pkgver}-x86_64.deb" 'data.tar.*' | bsdtar -xf - --no-same-owner -C "${pkgdir}"
