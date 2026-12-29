@@ -1,0 +1,18 @@
+post_install() {
+	# Loads the profile now. At boot apparmor.service does it, or whatever else loads this machine's profiles
+	if [[ -e /sys/kernel/security/apparmor/profiles ]]; then
+		apparmor_parser --replace /etc/apparmor.d/ibis-office
+	else
+		echo "ibis-office: AppArmor is not enabled, so ibisOffice runs UNCONFINED: internet and all your files"
+	fi
+}
+
+post_upgrade() {
+	post_install
+}
+
+pre_remove() {
+	if grep -q '^ibis-office ' /sys/kernel/security/apparmor/profiles 2> /dev/null; then
+		apparmor_parser --remove /etc/apparmor.d/ibis-office
+	fi
+}

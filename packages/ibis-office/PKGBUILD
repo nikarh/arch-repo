@@ -1,0 +1,46 @@
+# Upstream's AppImage, unpacked, with an AppArmor profile of our own: no internet, and of the files only ~/Documents.
+# Instead of the AUR's ibis-office-bin.
+pkgname=ibis-office
+pkgver=0.8.14
+pkgrel=1
+pkgdesc='Office suite for Word, Excel and PowerPoint files, confined by AppArmor to ~/Documents, without internet'
+arch=('x86_64')
+url='https://github.com/ibisjp/ibis-office'
+license=('AGPL-3.0-only')
+depends=(apparmor fontconfig glibc hicolor-icon-theme libgcc libxcb libxkbcommon libxkbcommon-x11 vulkan-driver
+	vulkan-icd-loader wayland)
+makedepends=(squashfs-tools)
+optdepends=('xdg-desktop-portal: file dialogs, through a filtered D-Bus')
+provides=("ibis-office-bin=$pkgver")
+conflicts=(ibis-office-bin)
+backup=(etc/apparmor.d/ibis-office)
+options=(!strip !debug)
+install=ibis-office.install
+source=(ibis-office.apparmor)
+source_x86_64=("$url/releases/download/v$pkgver/ibisOffice-$pkgver-Linux.AppImage")
+noextract=("ibisOffice-$pkgver-Linux.AppImage")
+sha256sums=('e8a2cdfcad04ab76f0111113c1de9ade3bd75ed710963e0dedd30d9463f038f0')
+sha256sums_x86_64=('1c231999106ca1fb09197ea8fd6b4f03d8ec3b21e8d1c57aa6965a5abe431653')
+
+# The squashfs starts where the ELF runtime ends, after its section headers. Unpacked without running the download
+prepare() {
+	local image=ibisOffice-$pkgver-Linux.AppImage offset
+	offset=$(($(od -An -tu8 -j40 -N8 "$image") + $(od -An -tu2 -j58 -N2 "$image") * $(od -An -tu2 -j60 -N2 "$image")))
+	rm -rf squashfs-root
+	unsquashfs -quiet -no-progress -offset "$offset" -dest squashfs-root "$image"
+}
+
+package() {
+	cd squashfs-root/usr
+	install -Dm755 bin/ibisOffice -t "$pkgdir/usr/bin"
+	install -Dm755 lib/libibis_vba.so -t "$pkgdir/usr/lib"
+	install -Dm644 share/applications/ibisoffice.desktop -t "$pkgdir/usr/share/applications"
+	install -Dm644 share/mime/packages/ibisoffice.xml -t "$pkgdir/usr/share/mime/packages"
+	local icon
+	for icon in share/icons/hicolor/*/*/*.png; do
+		install -Dm644 "$icon" "$pkgdir/usr/$icon"
+	done
+	install -Dm644 share/ibisOffice/artborders/* -t "$pkgdir/usr/share/ibisOffice/artborders"
+	install -Dm644 share/doc/ibisOffice/{LICENSE,NOTICE,third-party-licenses.md} -t "$pkgdir/usr/share/licenses/$pkgname"
+	install -Dm644 "$srcdir/ibis-office.apparmor" "$pkgdir/etc/apparmor.d/ibis-office"
+}

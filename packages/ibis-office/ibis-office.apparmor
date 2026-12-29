@@ -1,0 +1,79 @@
+# ibisOffice gets no internet, and of the user's files only ~/Documents, plus its own settings and caches. It opens
+# documents of others and runs their macros, so it also gets no D-Bus, X11 or sway socket, over which it could have
+# another program do what it may not. Changes of this machine go to /etc/apparmor.d/local/ibis-office.
+# What was blocked: journalctl -k -g 'apparmor="DENIED"'
+
+abi <abi/5.0>,
+include <tunables/global>
+
+profile ibis-office /usr/bin/ibisOffice flags=(attach_disconnected, mediate_deleted) {
+  signal peer=@{profile_name},
+  signal receive,
+  ptrace (readby, tracedby),
+
+  # Itself, again for a new process. No other programs
+  /usr/bin/ibisOffice mrix,
+
+  # The system
+  / r,
+  /{usr,etc}/{,**} r,
+  /usr/lib/** m,
+  /sys/{bus,class,dev,devices}/{,**} r,
+  /sys/fs/cgroup/{,**} r,
+  @{PROC}/{version,meminfo,cpuinfo,stat} r,
+  @{PROC}/sys/kernel/osrelease r,
+  owner @{PROC}/@{pid}/{,**} r,
+  owner @{PROC}/@{pid}/task/@{tid}/comm w,
+  /run/udev/data/** r,
+  /var/cache/fontconfig/{,**} r,
+  /var/lib/dbus/machine-id r,
+  /{run/,}systemd/journal/{stdout,socket} rw,
+
+  # Graphics
+  /dev/ r,
+  /dev/{null,zero,full,udmabuf} rw,
+  /dev/{random,urandom} r,
+  /dev/dri/{,**} rw,
+  /dev/nvidia* rw,
+  /dev/shm/ r,
+  # The keyboard layout comes from the compositor
+  /dev/shm/wlroots-* r,
+
+  # The display: the session's, or a sandboxed one of its own with a D-Bus filter from confined-run. Not the real
+  # D-Bus, so without such a filter there are no file dialogs
+  network unix,
+  unix (create, bind, connect, listen, accept, send, receive, getattr, getopt, setopt, shutdown),
+  audit deny unix (connect, send, receive) peer=(addr="@/tmp/.X11-unix/*"),
+  audit deny unix (connect, send, receive) peer=(addr="@*dbus*"),
+  owner /run/user/*/wayland-[0-9]* rw,
+  owner /run/user/*/confined-run/ibisOffice-*/* rw,
+  # A second start hands its file to the one that runs
+  owner /run/user/*/{instance,live}.sock rw,
+
+  # No internet. Also no name lookups through the system's resolver, which would carry data out in the names
+  deny network inet,
+  deny network inet6,
+  deny /run/{systemd/resolve,nscd}/** rw,
+  # The update check runs it
+  deny /usr/bin/curl x,
+
+  # The documents. Not their git repositories: git would run what's written there, outside of this profile
+  owner @{HOME}/Documents/{,**} rwkl,
+  deny @{HOME}/Documents/{,**/}.git{,/**} wl,
+
+  # Its own settings, recovery copies, recent files and caches
+  owner @{HOME}/.{config,cache,local/share,local/state}/ibisOffice/{,**} rwkl,
+  owner /tmp/{,.}{ibis,tmp}*{,/**} rwk,
+  /tmp/ r,
+
+  # Fonts and themes
+  @{HOME}/ r,
+  @{HOME}/.{config,cache,local,local/share,local/state}/ r,
+  @{HOME}/.{,local/share/}{fonts,icons,themes}/{,**} r,
+  @{HOME}/.config/{fontconfig,gtk-3.0}/{,**} r,
+  @{HOME}/.config/user-dirs.dirs r,
+  @{HOME}/.XCompose r,
+  owner @{HOME}/.cache/{fontconfig,mesa_shader_cache,mesa_shader_cache_db}/{,**} rwkl,
+
+  include if exists <local/ibis-office>
+}

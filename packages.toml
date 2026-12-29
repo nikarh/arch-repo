@@ -36,6 +36,7 @@ herdr-app = {}
 herdr-core = {}
 herdr-preview = { prune = true }
 hyprlock-nikarh-git = { prune = true }
+ibis-office = { prune = true }
 imtype = {}
 it87-dkms-git = { prune = true }
 joystickwake = {}

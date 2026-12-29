@@ -1,0 +1,33 @@
+pkgbase = ibis-office
+	pkgdesc = Office suite for Word, Excel and PowerPoint files, confined by AppArmor to ~/Documents, without internet
+	pkgver = 0.8.14
+	pkgrel = 1
+	url = https://github.com/ibisjp/ibis-office
+	install = ibis-office.install
+	arch = x86_64
+	license = AGPL-3.0-only
+	makedepends = squashfs-tools
+	depends = apparmor
+	depends = fontconfig
+	depends = glibc
+	depends = hicolor-icon-theme
+	depends = libgcc
+	depends = libxcb
+	depends = libxkbcommon
+	depends = libxkbcommon-x11
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	depends = wayland
+	optdepends = xdg-desktop-portal: file dialogs, through a filtered D-Bus
+	provides = ibis-office-bin=0.8.14
+	conflicts = ibis-office-bin
+	noextract = ibisOffice-0.8.14-Linux.AppImage
+	options = !strip
+	options = !debug
+	backup = etc/apparmor.d/ibis-office
+	source = ibis-office.apparmor
+	sha256sums = e8a2cdfcad04ab76f0111113c1de9ade3bd75ed710963e0dedd30d9463f038f0
+	source_x86_64 = https://github.com/ibisjp/ibis-office/releases/download/v0.8.14/ibisOffice-0.8.14-Linux.AppImage
+	sha256sums_x86_64 = 1c231999106ca1fb09197ea8fd6b4f03d8ec3b21e8d1c57aa6965a5abe431653
+
+pkgname = ibis-office
