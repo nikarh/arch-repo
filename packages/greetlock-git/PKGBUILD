@@ -1,6 +1,6 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
 
-# The latest main: there is no release yet
+# The latest main. The releases are in the package greetlock
 _pkgname=greetlock
 pkgbase=$_pkgname-git
 pkgname=("$_pkgname-git" "$_pkgname-splash-git")

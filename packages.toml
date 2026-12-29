@@ -29,6 +29,7 @@ env-secrets = {}
 eparakstitajs3 = {}
 epson-inkjet-printer-escpr = {}
 freezeshot = {}
+greetlock = {}
 greetlock-git = { prune = true }
 gtk2 = { heavy = true }  # ~5 min cold
 herdr = {}

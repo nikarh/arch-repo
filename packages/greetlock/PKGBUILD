@@ -1,0 +1,95 @@
+# Maintainer: Nikolay Arhipov <n@arhipov.net>
+
+pkgbase=greetlock
+pkgname=('greetlock' 'greetlock-splash')
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A lock screen and greetd login screen for Wayland that look the same"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nikarh/greetlock"
+license=('(MIT OR Apache-2.0) AND BSD-3-Clause')
+# Nothing here is compiled
+options=('!debug')
+source_x86_64=("$pkgbase-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/greetlock-x86_64-linux-gnu.tar.gz")
+source_aarch64=("$pkgbase-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/greetlock-aarch64-linux-gnu.tar.gz")
+# From the release's SHA256SUMS, checked against its signature (key 4DA329EE0D46175D65D67C497EFC3C87A5EE08D0,
+# docs/signing-key.asc in the repository)
+sha256sums_x86_64=('82e7711868fe055028ace833d045dd7345d6042a6d2d7ba1a7dba8899c367937')
+sha256sums_aarch64=('0ea8f8957b34c244e41e4b658bf69128972f71f15eb3247d2600bab0dd5b1b53')
+
+check() {
+  ./greetlock --version | grep -xF "greetlock $pkgver"
+  ./greetlock check dist/config.toml
+  ./greetlock-splash --version | grep -xF "greetlock-splash $pkgver"
+}
+
+package_greetlock() {
+  # The linked versions, so an update of these libraries can't leave a lock screen that doesn't start
+  depends=(
+    'dbus' 'libdbus-1.so'
+    'fontconfig' 'libfontconfig.so'
+    'glibc'
+    'greetd'
+    'inter-font'
+    'libgcc'
+    'libglvnd'
+    'libinput' 'libinput.so'
+    'libxkbcommon' 'libxkbcommon.so'
+    'pam' 'libpam.so'
+    'polkit'
+    'systemd-libs' 'libudev.so'
+    'ttf-font'
+    'wayland' 'libwayland-client.so' 'libwayland-egl.so'
+  )
+  optdepends=(
+    'fprintd: unlock with a fingerprint'
+    'greetlock-splash: the boot splash in the same look, instead of Plymouth'
+    'otf-montserrat: the font of the themes arcade and dunes'
+    'ttf-cormorant: the font of the theme ink'
+    'ttf-jetbrains-mono: the font of the theme terminal'
+  )
+  backup=(
+    "etc/greetlock/config.toml"
+    "etc/pam.d/greetlock"
+  )
+
+  install -Dm755 greetlock -t "$pkgdir/usr/bin/"
+  install -Dm644 LICENSE-* -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 README.md CHANGELOG.md -t "$pkgdir/usr/share/doc/greetlock/"
+
+  cd dist
+  install -Dm644 config.toml -t "$pkgdir/etc/greetlock/"
+  install -Dm644 greetlock.pam "$pkgdir/etc/pam.d/greetlock"
+  install -Dm644 greetlock-standby.service -t "$pkgdir/usr/lib/systemd/user/"
+  install -Dm644 greetlock-greeter@.service greetlock-handover.socket greetlock-handover@.service \
+    -t "$pkgdir/usr/lib/systemd/system/"
+  install -Dm644 greetlock.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/greetlock.conf"
+  install -Dm644 greetlock.rules "$pkgdir/usr/share/polkit-1/rules.d/50-greetlock.rules"
+  install -Dm644 greeter/{sway.conf,hyprland.lua} -t "$pkgdir/usr/share/greetlock/greeter/"
+  install -Dm644 greeter/labwc/* -t "$pkgdir/usr/share/greetlock/greeter/labwc/"
+  # To copy one from, they are in the program too
+  install -Dm644 themes/*.toml -t "$pkgdir/usr/share/greetlock/themes/"
+}
+
+package_greetlock-splash() {
+  pkgdesc="A boot splash in place of Plymouth, in the look of the lock screen greetlock"
+  # The initramfs gets both programs, and one hands the screen to the other: only the same version
+  depends=(
+    "greetlock=$pkgver-$pkgrel"
+    'dbus' 'libdbus-1.so'
+    'glibc'
+    'libgcc'
+    'libxkbcommon' 'libxkbcommon.so'
+    'systemd'
+  )
+  optdepends=(
+    'dracut: put it into the initramfs'
+    'mkinitcpio: put it into the initramfs'
+  )
+  provides=('plymouth')
+  conflicts=('plymouth')
+
+  install -Dm755 greetlock-splash -t "$pkgdir/usr/bin/"
+  install -Dm644 LICENSE-* -t "$pkgdir/usr/share/licenses/$pkgname/"
+  dist/splash/install.sh "$pkgdir"
+}
