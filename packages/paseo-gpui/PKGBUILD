@@ -1,7 +1,7 @@
 # Maintainer: Nikolay Arhipov <n@arhipov.net>
 pkgname=paseo-gpui
 # The release it comes after, then the day and the number of the nightly: v0.22.2-nightly.20261220.2
-pkgver=0.22.5.20261227.1
+pkgver=0.23.1.20261228.2
 pkgrel=1
 pkgdesc="Native GPUI client for the Paseo daemon, nightly builds (experimental)"
 arch=('x86_64')
@@ -26,7 +26,7 @@ source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/getpaseo/paseo/${_
 source_x86_64=("${pkgname}-${pkgver}-x86_64.tar.gz::${url}/releases/download/${_tag}/${_asset}.tar.gz")
 
 sha256sums=('79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3')
-sha256sums_x86_64=('2c79c354fb290c10fb4f2771029aff3968103248b716395996e52b704ce7bd06')
+sha256sums_x86_64=('3f5ae12380760ffa7bade9657de0f2e2ffd4a05280df457bd3fe37185fe40673')
 
 package() {
 	cd paseo-gpui-linux-x64
