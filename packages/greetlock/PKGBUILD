@@ -8,6 +8,17 @@ pkgdesc="A lock screen and greetd login screen for Wayland that look the same"
 arch=('x86_64' 'aarch64')
 url="https://github.com/nikarh/greetlock"
 license=('(MIT OR Apache-2.0) AND BSD-3-Clause')
+# To run the programs
+checkdepends=(
+  'dbus'
+  'fontconfig'
+  'libglvnd'
+  'libinput'
+  'libxkbcommon'
+  'pam'
+  'systemd-libs'
+  'wayland'
+)
 # Nothing here is compiled
 options=('!debug')
 source_x86_64=("$pkgbase-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/greetlock-x86_64-linux-gnu.tar.gz")
