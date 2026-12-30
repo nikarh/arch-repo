@@ -2,7 +2,7 @@
 
 pkgbase=greetlock
 pkgname=('greetlock' 'greetlock-splash')
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="A lock screen and greetd login screen for Wayland that look the same"
 arch=('x86_64' 'aarch64')
@@ -25,8 +25,8 @@ source_x86_64=("$pkgbase-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/
 source_aarch64=("$pkgbase-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/greetlock-aarch64-linux-gnu.tar.gz")
 # From the release's SHA256SUMS, checked against its signature (key 4DA329EE0D46175D65D67C497EFC3C87A5EE08D0,
 # docs/signing-key.asc in the repository)
-sha256sums_x86_64=('e1a6ada0f988b428afb998095e36977edda3744506c9c4130803d46bbf293ec2')
-sha256sums_aarch64=('89b7b71e075a085f4aae4ab32d838b59558854d031edda2564409a1e722fd083')
+sha256sums_x86_64=('041b398ab66c54c70dce81234d5e083e34106732c283b3ed54c861c2f5650f28')
+sha256sums_aarch64=('8b4736b532c8a7a5794ccb2ea3df123ad1ca787e27ad29ba6932ddf5ccb2f380')
 
 check() {
   ./greetlock --version | grep -xF "greetlock $pkgver"

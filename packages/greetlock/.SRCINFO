@@ -1,6 +1,6 @@
 pkgbase = greetlock
 	pkgdesc = A lock screen and greetd login screen for Wayland that look the same
-	pkgver = 0.1.1
+	pkgver = 0.1.2
 	pkgrel = 1
 	url = https://github.com/nikarh/greetlock
 	arch = x86_64
@@ -15,10 +15,10 @@ pkgbase = greetlock
 	checkdepends = systemd-libs
 	checkdepends = wayland
 	options = !debug
-	source_x86_64 = greetlock-0.1.1-x86_64.tar.gz::https://github.com/nikarh/greetlock/releases/download/v0.1.1/greetlock-x86_64-linux-gnu.tar.gz
-	sha256sums_x86_64 = e1a6ada0f988b428afb998095e36977edda3744506c9c4130803d46bbf293ec2
-	source_aarch64 = greetlock-0.1.1-aarch64.tar.gz::https://github.com/nikarh/greetlock/releases/download/v0.1.1/greetlock-aarch64-linux-gnu.tar.gz
-	sha256sums_aarch64 = 89b7b71e075a085f4aae4ab32d838b59558854d031edda2564409a1e722fd083
+	source_x86_64 = greetlock-0.1.2-x86_64.tar.gz::https://github.com/nikarh/greetlock/releases/download/v0.1.2/greetlock-x86_64-linux-gnu.tar.gz
+	sha256sums_x86_64 = 041b398ab66c54c70dce81234d5e083e34106732c283b3ed54c861c2f5650f28
+	source_aarch64 = greetlock-0.1.2-aarch64.tar.gz::https://github.com/nikarh/greetlock/releases/download/v0.1.2/greetlock-aarch64-linux-gnu.tar.gz
+	sha256sums_aarch64 = 8b4736b532c8a7a5794ccb2ea3df123ad1ca787e27ad29ba6932ddf5ccb2f380
 
 pkgname = greetlock
 	depends = dbus
@@ -53,7 +53,7 @@ pkgname = greetlock
 
 pkgname = greetlock-splash
 	pkgdesc = A boot splash in place of Plymouth, in the look of the lock screen greetlock
-	depends = greetlock=0.1.1-1
+	depends = greetlock=0.1.2-1
 	depends = dbus
 	depends = libdbus-1.so
 	depends = glibc
