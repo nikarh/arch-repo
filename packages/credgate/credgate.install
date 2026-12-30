@@ -1,0 +1,16 @@
+post_install() {
+    cat <<'NOTE'
+==> credgate is configured in /etc/credgate/config.toml (examples in
+    /usr/share/doc/credgate/examples). It runs as a user unit, start it with:
+    systemctl --user daemon-reload && systemctl --user enable --now credgate
+NOTE
+}
+
+post_upgrade() {
+    # User units can't be restarted from here, the user has to.
+    echo "==> Restart credgate to run the new version: systemctl --user daemon-reload && systemctl --user restart credgate"
+}
+
+pre_remove() {
+    echo "==> Stop credgate in every session that runs it: systemctl --user disable --now credgate"
+}

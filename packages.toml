@@ -18,6 +18,7 @@ cemu = { heavy = true }  # ~7 min cold
 chromium-widevine = {}
 code-features = {}
 code-marketplace = {}
+credgate = {}
 cursor = { prune = true }
 databricks-cli = { prune = true }
 dotool-git = { prune = true }

@@ -1,0 +1,39 @@
+# Maintainer: Nikolay Arhipov <n at arhipov dot net>
+pkgname=credgate
+pkgver=0.1.0
+# 1 was the package built by hand from the repository
+pkgrel=2
+pkgdesc="Credentials gateway for AI agents, HTTP APIs and read-only database queries without handing out secrets"
+arch=('x86_64')
+url="https://github.com/nikarh/credgate"
+license=('MIT OR Apache-2.0')
+# The binary is static: credgate refuses to run a dynamically loaded one.
+depends=()
+optdepends=('org.freedesktop.secrets: a running Secret Service provider, e.g. keepassxc')
+backup=('etc/credgate/config.toml')
+options=('!strip' '!debug')
+install=credgate.install
+source=("$pkgname-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/credgate-x86_64-linux-musl.tar.gz")
+noextract=("$pkgname-$pkgver-x86_64.tar.gz")
+# From the release's SHA256SUMS, checked against its signature (docs/signing-key.asc in the repository)
+sha256sums=('154abd77dc78887064b3f7055277c9cf24a8b5afa1abdb8003be0bef03352fca')
+
+prepare() {
+    # The archive is flat: its own directory.
+    mkdir -p "$srcdir/$pkgname-$pkgver"
+    tar -xzf "$srcdir/$pkgname-$pkgver-x86_64.tar.gz" -C "$srcdir/$pkgname-$pkgver"
+}
+
+check() {
+    "$srcdir/$pkgname-$pkgver/credgate" --version | grep -qxF "credgate $pkgver"
+}
+
+package() {
+    cd "$srcdir/$pkgname-$pkgver"
+    install -Dm755 credgate -t "$pkgdir/usr/bin/"
+    install -Dm644 credgate.service -t "$pkgdir/usr/lib/systemd/user/"
+    install -Dm644 config.toml -t "$pkgdir/etc/credgate/"
+    install -Dm644 README.md CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname/"
+    install -Dm644 dev.toml readonly.toml -t "$pkgdir/usr/share/doc/$pkgname/examples/"
+    install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}
