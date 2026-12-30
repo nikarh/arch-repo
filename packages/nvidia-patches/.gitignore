@@ -1,0 +1,4 @@
+/keylase/
+/src/
+/pkg/
+*.pkg.tar.*

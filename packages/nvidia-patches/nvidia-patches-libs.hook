@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/libnvidia-encode.so*
+Target = usr/lib/libnvidia-fbc.so*
+Target = usr/lib/nvidia-patches/*.list
+
+[Action]
+Description = Patching the NVIDIA libraries...
+When = PostTransaction
+Exec = /usr/lib/nvidia-patches/apply-libs

@@ -1,21 +1,53 @@
 # Maintainer: Nikolay Arhipov <n at arhipov dot net>
 pkgname=nvidia-patches
-pkgver=1
+pkgver=20261115.0441
 pkgrel=1
-pkgdesc="Fixes for the open NVIDIA kernel modules that aren't in a release yet, applied before DKMS builds them"
+pkgdesc="Fixes for the open NVIDIA kernel modules that aren't in a release yet, and keylase's NVENC and NvFBC unlock"
 arch=('any')
+# keylase's patches, moved by tools/update-packages. pkgver is the time of this commit
+_commit=7f30a61d159fa4c9644a7bf9d71a679c07062f5f
 url="https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1572"
 license=('MIT OR GPL-2.0-only')
-depends=('bash' 'dkms' 'nvidia-open-dkms' 'patch')
+depends=('bash' 'dkms' 'nvidia-open-dkms' 'nvidia-utils' 'patch' 'sed')
+makedepends=('git')
+# The AUR's nvidia-patch does the same, but pins nvidia-utils to the newest version upstream knows
+provides=('nvidia-patch')
+conflicts=('nvidia-patch')
 source=('apply'
         'nvidia-patches.hook'
-        '1572-flip-event-timeout.patch')
+        '1572-flip-event-timeout.patch'
+        'apply-libs'
+        'nvidia-patches-libs.hook'
+        'keylase-1160.diff'
+        "keylase::git+https://github.com/keylase/nvidia-patch.git#commit=${_commit}")
 sha256sums=('ca7be59431a345383b0370923c6dab5ff5a5fd137e038b0a71f11b3d4eee422a'
             '62b0ab04960f406a45a3125e2b86fe92036234e12afdca0ecd4c7d3229bba415'
-            '2aa3697625658481cf7320413c461547d3231869f92f4a9a24ed1eff877b0064')
+            '2aa3697625658481cf7320413c461547d3231869f92f4a9a24ed1eff877b0064'
+            'dafdccca8295ec27071fdd0605346dc0a00d2a0948e8aaada5994f6f526d7249'
+            '5cc23a48bb660001319ad755e0d1de6b836e881397d3dc2bdf001f02c8a9f520'
+            '57b7aed986287d7483de917449ce68c9b1e24ba8baa9b7b5217ef72981a7798e'
+            '8a08c6950849dafea2464e42669347ab3c134b2ddb7e40b741a365eb3d963f83')
+
+# Only the version and a substitution of bytes are taken from upstream's scripts, nothing that could run or write
+_list() {
+	local bytes='(\\x[0-9A-Fa-f]{2})+'
+	sed -nE "s@^[[:space:]]*\[\"([0-9.]+)\"\]='(s/$bytes/$bytes/g?)'.*@\1 \2@p" "keylase/$1"
+}
+
+prepare() {
+	# Not merged upstream yet. Skipped once the pinned commit has it: then this and the file can go
+	patch -d keylase -p1 -R --dry-run -s -f < keylase-1160.diff > /dev/null || patch -d keylase -p1 -N < keylase-1160.diff
+}
+
+build() {
+	_list patch.sh > encode.list
+	_list patch-fbc.sh > fbc.list
+	[[ -s encode.list && -s fbc.list ]]
+}
 
 package() {
-	install -Dm755 apply -t "${pkgdir}/usr/lib/nvidia-patches/"
-	install -Dm644 ./*.patch -t "${pkgdir}/usr/lib/nvidia-patches/"
+	install -Dm755 apply apply-libs -t "${pkgdir}/usr/lib/nvidia-patches/"
+	install -Dm644 ./*.patch encode.list fbc.list -t "${pkgdir}/usr/lib/nvidia-patches/"
 	install -Dm644 nvidia-patches.hook "${pkgdir}/usr/share/libalpm/hooks/69-nvidia-patches.hook"
+	install -Dm644 nvidia-patches-libs.hook "${pkgdir}/usr/share/libalpm/hooks/70-nvidia-patches-libs.hook"
 }

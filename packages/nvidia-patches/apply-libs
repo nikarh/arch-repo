@@ -1,0 +1,25 @@
+#!/bin/bash
+# Lifts the limit on NVENC sessions and turns NvFBC on: keylase's byte patches of the driver's libraries
+# (https://github.com/keylase/nvidia-patch). An update of the driver brings the libraries back as they were, and the hook
+# runs this again. A driver upstream doesn't know yet is left as it is, until this package has its patch.
+# The arguments are for tests
+DIR="${1:-$(dirname "$(readlink -f "$0")")}"
+LIBS="${2:-/usr/lib}"
+
+# The patterns are bytes, not characters
+export LC_ALL=C
+
+FAILED=0
+for NAME in encode fbc; do
+    LIB="$(readlink -e "$LIBS/libnvidia-$NAME.so")" || continue
+    VERSION="${LIB##*.so.}"
+    EXPRESSION="$(awk -v version="$VERSION" '$1 == version { print $2 }' "$DIR/$NAME.list")"
+    if [[ -z "$EXPRESSION" ]]; then
+        echo "libnvidia-$NAME: WARNING: not patched, there is no patch for $VERSION yet" >&2
+    elif sed -i "$EXPRESSION" "$LIB"; then
+        echo "libnvidia-$NAME: patched $VERSION"
+    else
+        FAILED=1
+    fi
+done
+exit "$FAILED"

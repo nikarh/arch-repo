@@ -1,19 +1,32 @@
 pkgbase = nvidia-patches
-	pkgdesc = Fixes for the open NVIDIA kernel modules that aren't in a release yet, applied before DKMS builds them
-	pkgver = 1
+	pkgdesc = Fixes for the open NVIDIA kernel modules that aren't in a release yet, and keylase's NVENC and NvFBC unlock
+	pkgver = 20261115.0441
 	pkgrel = 1
 	url = https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1572
 	arch = any
 	license = MIT OR GPL-2.0-only
+	makedepends = git
 	depends = bash
 	depends = dkms
 	depends = nvidia-open-dkms
+	depends = nvidia-utils
 	depends = patch
+	depends = sed
+	provides = nvidia-patch
+	conflicts = nvidia-patch
 	source = apply
 	source = nvidia-patches.hook
 	source = 1572-flip-event-timeout.patch
+	source = apply-libs
+	source = nvidia-patches-libs.hook
+	source = keylase-1160.diff
+	source = keylase::git+https://github.com/keylase/nvidia-patch.git#commit=7f30a61d159fa4c9644a7bf9d71a679c07062f5f
 	sha256sums = ca7be59431a345383b0370923c6dab5ff5a5fd137e038b0a71f11b3d4eee422a
 	sha256sums = 62b0ab04960f406a45a3125e2b86fe92036234e12afdca0ecd4c7d3229bba415
 	sha256sums = 2aa3697625658481cf7320413c461547d3231869f92f4a9a24ed1eff877b0064
+	sha256sums = dafdccca8295ec27071fdd0605346dc0a00d2a0948e8aaada5994f6f526d7249
+	sha256sums = 5cc23a48bb660001319ad755e0d1de6b836e881397d3dc2bdf001f02c8a9f520
+	sha256sums = 57b7aed986287d7483de917449ce68c9b1e24ba8baa9b7b5217ef72981a7798e
+	sha256sums = 8a08c6950849dafea2464e42669347ab3c134b2ddb7e40b741a365eb3d963f83
 
 pkgname = nvidia-patches

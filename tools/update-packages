@@ -4,7 +4,7 @@
 # Needs makepkg, updpkgsums and vercmp (pacman, pacman-contrib), curl and jq.
 set -euo pipefail
 
-all=(databricks-cli herdr herdr-app herdr-core herdr-preview ibis-office oh-my-pi orca-ide paseo paseo-gpui paseo-nightly pi-coding-agent slack-desktop)
+all=(databricks-cli herdr herdr-app herdr-core herdr-preview ibis-office nvidia-patches oh-my-pi orca-ide paseo paseo-gpui paseo-nightly pi-coding-agent slack-desktop)
 
 cd "$(dirname "$0")/../packages"
 
@@ -24,6 +24,15 @@ nightly() {
 			| select(.tag_name | test("-nightly\\."))][0].tag_name | ltrimstr("v") | sub("-nightly\\."; ".")'
 }
 
+# The newest commit that changed one of keylase's Linux patches: its time and hash
+keylase() {
+	local file
+	for file in patch.sh patch-fbc.sh; do
+		fetch "https://api.github.com/repos/keylase/nvidia-patch/commits?per_page=1&path=$file" |
+			jq -r '.[0] | (.commit.committer.date | fromdate | strftime("%Y%m%d.%H%M")) + " " + .sha' || return 1
+	done | sort | tail -n 1
+}
+
 latest() {
 	case "$1" in
 		databricks-cli) github databricks/cli ;;
@@ -36,6 +45,7 @@ latest() {
 				jq -r '.base_version + "." + (.built_at | fromdate | strftime("%Y%m%d.%H%M"))'
 			;;
 		ibis-office) github ibisjp/ibis-office ;;
+		nvidia-patches) keylase | cut -d' ' -f1 ;;
 		oh-my-pi) github can1357/oh-my-pi ;;
 		orca-ide) github stablyai/orca ;;
 		paseo) github getpaseo/paseo ;;
@@ -52,7 +62,7 @@ latest() {
 is_version() { [[ $1 =~ ^[0-9]+(\.[0-9]+)+$ ]]; }
 
 update() {
-	local pkg=$1 old new core build
+	local pkg=$1 old new core build commit_id
 	old=$(sed -n 's/^pkgver=//p' "$pkg/PKGBUILD")
 	new=$(latest "$pkg") || return 1
 	is_version "$new" || { echo "$pkg: not a version: $new" >&2; return 1; }
@@ -62,6 +72,11 @@ update() {
 	fi
 	echo "$pkg: $old -> $new"
 	sed -i -e "s/^pkgver=.*/pkgver=$new/" -e 's/^pkgrel=.*/pkgrel=1/' "$pkg/PKGBUILD" || return 1
+	if [[ $pkg == nvidia-patches ]]; then
+		commit_id=$(keylase | cut -d' ' -f2) || return 1
+		[[ $commit_id =~ ^[0-9a-f]{40}$ ]] || { echo "$pkg: not a commit: $commit_id" >&2; return 1; }
+		sed -i "s/^_commit=.*/_commit=$commit_id/" "$pkg/PKGBUILD" || return 1
+	fi
 	if [[ $pkg == herdr-app ]]; then
 		core=$(fetch https://releases.herdr.dev/app/latest.json | jq -r .core_min) || return 1
 		is_version "$core" || { echo "$pkg: not a version: $core" >&2; return 1; }
