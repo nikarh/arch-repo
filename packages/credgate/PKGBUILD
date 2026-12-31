@@ -1,8 +1,7 @@
 # Maintainer: Nikolay Arhipov <n at arhipov dot net>
 pkgname=credgate
-pkgver=0.1.0
-# 1 was the package built by hand from the repository
-pkgrel=2
+pkgver=0.1.1
+pkgrel=1
 pkgdesc="Credentials gateway for AI agents, HTTP APIs and read-only database queries without handing out secrets"
 arch=('x86_64')
 url="https://github.com/nikarh/credgate"
@@ -16,7 +15,7 @@ install=credgate.install
 source=("$pkgname-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/credgate-x86_64-linux-musl.tar.gz")
 noextract=("$pkgname-$pkgver-x86_64.tar.gz")
 # From the release's SHA256SUMS, checked against its signature (docs/signing-key.asc in the repository)
-sha256sums=('154abd77dc78887064b3f7055277c9cf24a8b5afa1abdb8003be0bef03352fca')
+sha256sums=('f9f0c0639722b9b808261259fcf7b9d39e8925c78878b39ec5320c675789a28e')
 
 prepare() {
     # The archive is flat: its own directory.
