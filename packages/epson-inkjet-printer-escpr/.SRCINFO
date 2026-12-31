@@ -1,7 +1,7 @@
 pkgbase = epson-inkjet-printer-escpr
 	pkgdesc = Epson Inkjet Printer Driver (ESC/P-R) for Linux
 	pkgver = 1.8.10
-	pkgrel = 1
+	pkgrel = 2
 	url = http://support.epson.net/linux/Printer/LSB_distribution_pages/en/escpr.php
 	arch = x86_64
 	arch = aarch64

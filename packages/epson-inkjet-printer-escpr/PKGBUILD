@@ -11,7 +11,7 @@
 
 pkgname=epson-inkjet-printer-escpr
 pkgver=1.8.10
-pkgrel=1
+pkgrel=2
 pkgdesc='Epson Inkjet Printer Driver (ESC/P-R) for Linux'
 arch=('x86_64' 'aarch64')
 url='http://support.epson.net/linux/Printer/LSB_distribution_pages/en/escpr.php'
@@ -27,6 +27,10 @@ sha512sums=('2c9b78abe8c404c184744c883dcf11b97ab659f7b5ca7154c0766142d20cbb8933f
 prepare() {
   tar xzf "${pkgname}-${pkgver}-1.tar.gz"
   cd "${pkgname}-${pkgver}"
+  # libcups 2.4.21 reads one line at a time only, 128 give nothing and every page comes out blank
+  # (https://github.com/OpenPrinting/cups/issues/1857, fixed in 2.4.22). One line works with all of them
+  sed -i 's/^#define CUPS_READ_LINE\t128/#define CUPS_READ_LINE\t1/' src/wrapper.c
+  grep -qP '^#define CUPS_READ_LINE\t1\r?$' src/wrapper.c
   autoreconf -vif
 }
 
