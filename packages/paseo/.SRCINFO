@@ -1,6 +1,6 @@
 pkgbase = paseo
 	pkgdesc = Desktop app, daemon and CLI for running coding agents in parallel (bundled Electron)
-	pkgver = 0.23.0
+	pkgver = 0.23.2
 	pkgrel = 1
 	url = https://github.com/getpaseo/paseo
 	arch = x86_64
@@ -37,12 +37,12 @@ pkgbase = paseo
 	optdepends = org.freedesktop.secrets: credential storage
 	conflicts = paseo-bin
 	replaces = paseo-bin
-	noextract = paseo-0.23.0-x86_64.deb
+	noextract = paseo-0.23.2-x86_64.deb
 	options = !strip
 	options = !debug
-	source = LICENSE-0.23.0::https://raw.githubusercontent.com/getpaseo/paseo/v0.23.0/LICENSE
+	source = LICENSE-0.23.2::https://raw.githubusercontent.com/getpaseo/paseo/v0.23.2/LICENSE
 	sha256sums = 79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3
-	source_x86_64 = paseo-0.23.0-x86_64.deb::https://github.com/getpaseo/paseo/releases/download/v0.23.0/Paseo-0.23.0-amd64.deb
-	sha256sums_x86_64 = 25f0c8c3578651f2e934258a8907955d11ecf251407aca53d1e1bced8f3f2d95
+	source_x86_64 = paseo-0.23.2-x86_64.deb::https://github.com/getpaseo/paseo/releases/download/v0.23.2/Paseo-0.23.2-amd64.deb
+	sha256sums_x86_64 = fa2de6918eeeee0b9b8cd7c2c28f2a755e123d95c9c42124cdd0eb3c9198fb60
 
 pkgname = paseo
